@@ -192,7 +192,7 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 }
 ```
 
-Those five fields are the whole format — `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -287,11 +287,11 @@ s.clamped; // true when chroma had to be reduced
 chromaLoss(s); // how much
 ```
 
-and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip.
+and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
 
 ```
-cyan: PASS — worst 700 on 200 = 5.03 WCAG (APCA 52)
-  ↳ chroma clamped at 4 step(s) [400, 500, 600, 700] — worst 500: 0.157 → 0.115
+cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
+  ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078
     (sRGB cannot hold this chroma at this hue)
 ```
 
@@ -404,7 +404,7 @@ Config save/load uses the same `palette.config.json` the CLI takes, so a session
 ```sh
 npm run typecheck   # tsc, no emit
 npm test            # vitest
-npm run check       # typecheck + test
+npm run check       # typecheck + test + lint
 npm run build       # emit the library to dist/
 npm run demo        # run examples/run.ts -> out/
 ```
