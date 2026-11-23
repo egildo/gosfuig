@@ -11,6 +11,12 @@ describe('wcag', () => {
   it('is symmetric in its arguments', () => {
     expect(wcag('#123456', '#abcdef')).toBeCloseTo(wcag('#abcdef', '#123456'), 6);
   });
+
+  it('matches the WCAG 2.1 formula on the pairs either side of AA', () => {
+    // #767676 is the lightest gray that passes AA on white; #777777 just fails.
+    expect(wcag('#767676', '#ffffff')).toBeCloseTo(4.5422, 4);
+    expect(wcag('#777777', '#ffffff')).toBeCloseTo(4.4781, 4);
+  });
 });
 
 describe('apca', () => {
@@ -20,6 +26,15 @@ describe('apca', () => {
 
   it('is negative for light text on a dark background', () => {
     expect(apca('#ffffff', '#000000')).toBeLessThan(-100);
+  });
+
+  it('matches the APCA reference values (0.0.98G-4g)', () => {
+    expect(apca('#888888', '#ffffff')).toBeCloseTo(63.06, 2);
+    expect(apca('#ffffff', '#888888')).toBeCloseTo(-68.54, 2);
+    expect(apca('#000000', '#aaaaaa')).toBeCloseTo(58.15, 2);
+    expect(apca('#aaaaaa', '#000000')).toBeCloseTo(-56.24, 2);
+    expect(apca('#112233', '#ddeeff')).toBeCloseTo(91.67, 2);
+    expect(apca('#ddeeff', '#112233')).toBeCloseTo(-93.07, 2);
   });
 });
 
@@ -35,6 +50,14 @@ describe('evaluate', () => {
     const v = evaluate('#bbbbbb', '#ffffff');
     expect(v.passesAA).toBe(false);
     expect(v.passesAAA).toBe(false);
+  });
+
+  it('measures a string as displayed, gamut-mapped like an Oklch input', () => {
+    // Outside sRGB: unmapped, this string passed AA at 4.60 against white, while
+    // the colour that can actually be shown (#ec007d) gives 4.32.
+    const s = 'oklch(0.61 0.35 0)';
+    expect(wcag(s, '#ffffff')).toBeCloseTo(wcag(parse(s), '#ffffff'), 10);
+    expect(evaluate(s, '#ffffff').passesAA).toBe(false);
   });
 
   it('accepts both string and Oklch inputs', () => {

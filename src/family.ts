@@ -25,7 +25,16 @@ import {
   bumpPeakFor,
 } from './curves.js';
 import { STEP_COUNT, makeScale, type Scale, type StepName } from './naming.js';
-import { parse, gamutClamp, normalize, toHex, toCss, type Oklch } from './color/oklch.js';
+import {
+  parse,
+  gamutClamp,
+  normalize,
+  isAchromatic,
+  maxChroma,
+  toHex,
+  toCss,
+  type Oklch,
+} from './color/oklch.js';
 
 /** Chroma difference below this is float noise, not a real gamut loss. */
 const CLAMP_EPSILON = 1e-6;
@@ -171,7 +180,7 @@ export interface NamedColor {
    * emitted at all — token files never grow entries on their own.
    */
   alias?: string;
-  /** Any CSS color or OKLCH. */
+  /** Any opaque CSS color, or OKLCH. */
   value: string | Oklch;
   /**
    * Step name ("700") or 0-based index. Omitted = best lightness fit.
@@ -254,6 +263,12 @@ export function resolveFamily(spec: FamilySpec): Family {
 
   const pinned = placeColors(spec, scale, baseL);
 
+  // A gray has no hue of its own, so it takes the family's at its step. Left
+  // with the 0 that parsing gives it, it would drag the ramp's hue toward red.
+  for (const [i, c] of pinned) {
+    if (isAchromatic(c.oklch)) c.oklch = { ...c.oklch, h: baseH[i]! };
+  }
+
   // Route the ramp through its named colors.
   //
   // For each axis, take the residual (what the color is, minus what the base
@@ -303,13 +318,14 @@ export function resolveFamily(spec: FamilySpec): Family {
         break;
       }
     }
-    if (hi.i === lo.i) return lo;
+    if (i === hi.i) return hi;
     const f = (i - lo.i) / (hi.i - lo.i);
     return {
       i,
       l: lo.l + (hi.l - lo.l) * f,
       c: lo.c + (hi.c - lo.c) * f,
-      h: lo.h + (hi.h - lo.h) * f,
+      // Hue residuals are angles too: between two colours, the short way.
+      h: lo.h + hueDelta(lo.h, hi.h) * f,
     };
   };
 
@@ -381,7 +397,9 @@ export interface SeedSpec {
   /**
    * Peak chroma, or a full chroma curve spec. Default: derived from the seed so
    * the chroma ramp passes through the seed's own chroma at its step — the
-   * family inherits the seed's colorfulness instead of a fixed default.
+   * family inherits the seed's colorfulness instead of a fixed default. The
+   * peak never exceeds the most chroma sRGB holds at the seed's hue, and a gray
+   * seed gets no chroma at all.
    */
   chroma?: number | CurveSpec;
   /**
@@ -412,7 +430,15 @@ export function seedFamily(spec: SeedSpec): FamilySpec {
     torsion === 0
       ? seed.h
       : { kind: 'hueRamp', start: seed.h - torsion * tSeed, end: seed.h + torsion * (1 - tSeed) };
-  const chroma = spec.chroma ?? bumpPeakFor(seed.c, tSeed);
+  // A gray seed makes a neutral family: no chroma anywhere, where the default
+  // bump's floors would tint its ends. Otherwise the peak that passes through
+  // the seed, capped at the most chroma sRGB holds at its hue: near the light
+  // end the bump is almost flat, and inverting it asks for absurd peaks.
+  const chroma =
+    spec.chroma ??
+    (isAchromatic(seed)
+      ? { kind: 'constant' as const, value: 0 }
+      : Math.min(bumpPeakFor(seed.c, tSeed), maxChroma(seed.h)));
   return {
     name: spec.name,
     hue,

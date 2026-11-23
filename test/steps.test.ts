@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeScale, STEP_NAMES, STEP_COUNT } from '../src/naming.js';
+import { validateFamilySpec } from '../src/spec.js';
 import { resolveFamily, seedFamily } from '../src/family.js';
 import { checkContract, contractRegion } from '../src/validate.js';
 
@@ -25,6 +26,16 @@ describe('makeScale', () => {
       const nums = s.names.map(Number);
       for (let i = 1; i < nums.length; i++) expect(nums[i]!).toBeGreaterThan(nums[i - 1]!);
     }
+  });
+
+  it('names every count it accepts uniquely, and refuses the counts it cannot', () => {
+    // Past 91 steps the 50..950 ladder runs out of multiples of 10, and two
+    // steps share a name: one token silently overwrote the other.
+    for (let n = 2; n <= 91; n++) expect(new Set(makeScale(n).names).size).toBe(n);
+    expect(() => makeScale(92)).toThrow(/at most 91/);
+    const r = validateFamilySpec({ name: 'b', hue: 259, steps: 92 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.path).toBe('family.steps');
   });
 
   it('resolves names and indices, rejecting unknown/out-of-range keys', () => {

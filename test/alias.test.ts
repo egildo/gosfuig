@@ -46,7 +46,7 @@ describe('an alias points at the colour', () => {
   it('points at a real token, not a made-up path', () => {
     const t = tokens();
     const path = t['brand-green'].$value.slice(1, -1).split('.');
-    expect(t[path[0]!][path[1]!].$value).toBe('#0f7b4a');
+    expect(t[path[0]!][path[1]!].$value.hex).toBe('#0f7b4a');
   });
 
   it('is slugged like everything else', () => {
@@ -74,7 +74,7 @@ describe('an alias points at the colour', () => {
 describe('the reference follows the shaped path', () => {
   it('picks up a prefix and a group rename', () => {
     const t = tokens({ prefix: 'color', groups: { 'signal blue': 'brand' } });
-    expect(t.color.brand['500'].$value).toBe('#3b82f6');
+    expect(t.color.brand['500'].$value.hex).toBe('#3b82f6');
     expect(t['brand-blue'].$value).toBe('{color.brand.500}');
   });
 
@@ -98,15 +98,16 @@ describe('the reference follows the shaped path', () => {
   it('referenceFor agrees with what the exporter emits', () => {
     expect(referenceFor(['color', 'brand', '500'])).toBe('{color.brand.500}');
     expect(referenceFor(['a', 'b'], { flatten: true })).toBe('{a-b}');
-    expect(referenceFor(['a', 'b'], { flatten: true, separator: '.' })).toBe('{a.b}');
+    expect(referenceFor(['a', 'b'], { flatten: true, separator: '_' })).toBe('{a_b}');
   });
 });
 
 describe('alias modes', () => {
   it('inline duplicates the colour for consumers that cannot resolve references', () => {
     const t = tokens({ aliases: 'inline' });
-    expect(t['brand-green']).toEqual({ $type: 'color', $value: '#0f7b4a' });
-    expect(t['brand-green'].$value).toBe(t.green['600'].$value);
+    expect(t['brand-green'].$type).toBe('color');
+    expect(t['brand-green'].$value.hex).toBe('#0f7b4a');
+    expect(t['brand-green'].$value).toEqual(t.green['600'].$value);
   });
 
   it('inline carries the oklch form too', () => {

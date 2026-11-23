@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { validateFamilySpec } from '../src/spec.js';
 import {
   parse,
   isInGamut,
@@ -16,6 +17,25 @@ describe('parse', () => {
     expect(o.c).toBeCloseTo(0, 3);
   });
 
+  it('matches reference values from Ottosson’s published matrices', () => {
+    // Computed independently of culori: the sRGB transfer function, then the
+    // linear-sRGB -> LMS -> OKLab matrices from the OKLab paper.
+    const ref: [string, number, number, number][] = [
+      ['#ff0000', 0.627955, 0.257683, 29.233885],
+      ['#00ff00', 0.86644, 0.294827, 142.495339],
+      ['#0000ff', 0.452014, 0.313214, 264.052021],
+      ['#1d4ed8', 0.488198, 0.217165, 264.376304],
+    ];
+    for (const [hex, l, c, h] of ref) {
+      const o = parse(hex);
+      expect(o.l).toBeCloseTo(l, 5);
+      expect(o.c).toBeCloseTo(c, 5);
+      expect(o.h).toBeCloseTo(h, 4);
+    }
+    // A neutral has no chroma, and so no hue to read.
+    expect(parse('#808080')).toEqual({ l: expect.closeTo(0.599871, 5), c: 0, h: 0 });
+  });
+
   it('round-trips an oklch() string', () => {
     const o = parse('oklch(50% 0.1 200)');
     expect(o.l).toBeCloseTo(0.5, 3);
@@ -29,6 +49,16 @@ describe('parse', () => {
 
   it('throws on unparseable input', () => {
     expect(() => parse('not-a-color')).toThrow(/cannot parse/);
+  });
+
+  it('refuses a translucent color with a sentence, rather than making it opaque', () => {
+    for (const c of ['#1d4ed880', 'rgb(0 0 0 / 0.5)', 'transparent']) {
+      expect(() => parse(c)).toThrow(/is translucent/);
+    }
+    expect(parse('rgb(0 0 0 / 1)')).toEqual(parse('#000000'));
+    const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '700': '#1d4ed880' } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toMatch(/^color "#1d4ed880" is translucent/);
   });
 
   it('normalizes hue into [0,360)', () => {

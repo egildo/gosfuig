@@ -154,7 +154,7 @@ describe('the emitted tokens', () => {
         .slice(1, -1)
         .split('.')
         .reduce<any>((node, key) => node?.[key], tokens);
-      expect(target?.$value, alias).toBe(REFERENCE[swatch.colorName!]);
+      expect(target?.$value.hex, alias).toBe(REFERENCE[swatch.colorName!]);
     }
   });
 });

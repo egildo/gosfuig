@@ -42,8 +42,10 @@ describe('slugify', () => {
     expect(slugify('a.b')).toBe('a-b');
   });
 
-  it('honors a custom separator', () => {
-    expect(slugify('signal blue', 'kebab', '.')).toBe('signal.blue');
+  it('honors a custom separator, but not one that puts a reserved character back', () => {
+    expect(slugify('signal blue', 'kebab', '/')).toBe('signal/blue');
+    for (const sep of ['.', '{', '-}-'])
+      expect(() => slugify('signal blue', 'kebab', sep)).toThrow();
   });
 
   it('never returns an empty segment', () => {
@@ -131,8 +133,8 @@ describe('toW3CTokens shaping', () => {
   });
 
   it('honors a custom separator when flattening', () => {
-    const out = toW3CTokens(palette('blue'), { flatten: true, separator: '.' }) as any;
-    expect(Object.keys(out)).toContain('blue.50');
+    const out = toW3CTokens(palette('blue'), { flatten: true, separator: '_' }) as any;
+    expect(Object.keys(out)).toContain('blue_50');
   });
 
   it('renames groups and steps', () => {
@@ -155,8 +157,8 @@ describe('toW3CTokens shaping', () => {
       slug: 'camel',
       groups: { 'signal blue': 'brand' },
     }) as any;
-    expect(shaped.color.brand['50'].$value).toBe(plain['signal-blue']['50'].$value);
-    expect(shaped.color.brand['950'].$value).toBe(plain['signal-blue']['950'].$value);
+    expect(shaped.color.brand['50'].$value).toEqual(plain['signal-blue']['50'].$value);
+    expect(shaped.color.brand['950'].$value).toEqual(plain['signal-blue']['950'].$value);
   });
 });
 
@@ -213,7 +215,7 @@ describe('the CLI applies the config export block', () => {
     });
     const out = join(dir, 'out');
     expect(await runCli([cfg, '-o', out, '--no-dashboard'], captureIO())).toBe(0);
-    expect(typeof tokens(out).color.brand['50'].$value).toBe('string');
+    expect(tokens(out).color.brand['50'].$value.colorSpace).toBe('srgb');
   });
 
   it('lets --srgb override the config, since a flag is more specific', async () => {
@@ -227,7 +229,7 @@ describe('the CLI applies the config export block', () => {
 
     const b = join(dir, 'b');
     await runCli([cfg, '-o', b, '--no-dashboard', '--srgb'], captureIO());
-    expect(typeof tokens(b).blue['50'].$value).toBe('string');
+    expect(tokens(b).blue['50'].$value.colorSpace).toBe('srgb');
   });
 
   it('exits 1 with the collision message rather than dropping a token', async () => {

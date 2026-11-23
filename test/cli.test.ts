@@ -151,7 +151,7 @@ describe('runCli output files', () => {
     expect(existsSync(join(out, 'dashboard.html'))).toBe(false);
   });
 
-  it('emits oklch component objects by default and hex strings with --srgb', async () => {
+  it('emits oklch component objects by default and srgb ones with --srgb', async () => {
     const out = join(dir, 'o');
     const cfg = fixture('p.json', PASSING);
 
@@ -161,7 +161,7 @@ describe('runCli output files', () => {
 
     await runCli([cfg, '-o', out, '--srgb'], captureIO());
     const srgb = JSON.parse(readFileSync(join(out, 'tokens.json'), 'utf8'));
-    expect(srgb.green['500'].$value).toMatch(/^#[0-9a-f]{6}$/);
+    expect(srgb.green['500'].$value).toMatchObject({ colorSpace: 'srgb' });
   });
 
   it('loads a .mjs config through its default export', async () => {

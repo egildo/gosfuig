@@ -92,6 +92,9 @@ const ease = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(u));
  *
  * Degenerate at the endpoints (t=0 or t=1), where `bump` sits on its floor
  * independent of the peak — there we simply return `value`.
+ *
+ * Never negative. A value below the floor at `t` is one no peak reaches, and a
+ * negative peak is not a bump at all; 0 is the closest the curve can come.
  */
 export function bumpPeakFor(
   value: number,
@@ -104,11 +107,11 @@ export function bumpPeakFor(
   if (x <= tp) {
     // Rising: value = light + (peak - light) * e  ->  peak = light + (value - light) / e
     const e = ease(tp === 0 ? 1 : x / tp);
-    return e === 0 ? value : light + (value - light) / e;
+    return e === 0 ? value : Math.max(0, light + (value - light) / e);
   }
   // Falling: value = peak + (dark - peak) * e  ->  peak = (value - dark * e) / (1 - e)
   const e = ease(tp === 1 ? 1 : (x - tp) / (1 - tp));
-  return e === 1 ? value : (value - dark * e) / (1 - e);
+  return e === 1 ? value : Math.max(0, (value - dark * e) / (1 - e));
 }
 
 /** Smootherstep (Perlin), 0..1: flat at both ends, steep in the middle. */

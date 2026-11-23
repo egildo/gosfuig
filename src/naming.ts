@@ -46,6 +46,12 @@ const NAME_LADDER = [
   50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 950,
 ];
 
+/**
+ * The most steps that can be named uniquely: every multiple of 10 on 50..950.
+ * Past it two steps share a name, and one token would overwrite the other.
+ */
+export const MAX_STEPS = 91;
+
 function generateNames(count: number): string[] {
   if (count === STEP_COUNT) return [...STEP_NAMES];
   const names: string[] = [];
@@ -71,6 +77,11 @@ function generateNames(count: number): string[] {
 export function makeScale(count: number = STEP_COUNT): Scale {
   if (!Number.isInteger(count) || count < 2) {
     throw new Error(`gosfuig: step count must be an integer >= 2 (got ${count})`);
+  }
+  if (count > MAX_STEPS) {
+    throw new Error(
+      `gosfuig: ${count} steps cannot all be named uniquely — the 50..950 ladder names at most ${MAX_STEPS}`,
+    );
   }
   const names = generateNames(count);
   const t = names.map((_, i) => i / (count - 1));

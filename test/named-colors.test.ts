@@ -153,6 +153,38 @@ describe('the ramp routes through its colours, in all three axes', () => {
     }
   });
 
+  it('takes the short way between two colours, not the way through the base hue', () => {
+    // Pins at 350° and 10° are 20° apart. Routed residuals of +170 and -170
+    // would interpolate through 0 — back through the base hue of 180, the long
+    // way round the wheel.
+    const fam = resolveFamily({
+      name: 'red',
+      hue: 180,
+      colors: [
+        { value: 'oklch(0.78 0.1 350)', step: '200' },
+        { value: 'oklch(0.31 0.1 10)', step: '800' },
+      ],
+    });
+    const between = fam.swatches.slice(3, 10).map((s) => s.oklch.h);
+    for (const h of between) expect(Math.abs(hueDelta(0, h))).toBeLessThanOrEqual(10 + 1e-9);
+    // Each colour still reports its own pull, the short way from the base hue.
+    expect(fam.swatches[3]!.pull!.h).toBeCloseTo(170, 6);
+    expect(fam.swatches[9]!.pull!.h).toBeCloseTo(-170, 6);
+  });
+
+  it('keeps the family hue through an achromatic colour, which has no hue to give', () => {
+    // A gray parses with hue 0. Routing used to read that as a red hue and drag
+    // the whole ramp toward it: step 500 of this blue came out purple. A lab()
+    // gray converts with a float-noise chroma and an arbitrary hue instead.
+    for (const ink of ['#111111', 'lab(20% 0 0)']) {
+      const fam = resolveFamily({ name: 'blue', hue: 259, colors: [{ value: ink, step: '950' }] });
+      for (const s of fam.swatches) expect(s.requested.h).toBeCloseTo(259, 6);
+      expect(fam.swatches.at(-1)!.hex).toBe(toHex(parse(ink)));
+      expect(fam.swatches.at(-1)!.pull!.h).toBe(0);
+      expect(summarizeNotes(fam) ?? '').not.toMatch(/hue by/);
+    }
+  });
+
   it('returns to the base curve at the ends', () => {
     const fam = resolveFamily(spiky);
     const plain = resolveFamily({ name: 'blue', hue: 259 });
@@ -451,6 +483,38 @@ describe('conflicts between named colours', () => {
       ],
     });
     expect(r.ok).toBe(false);
+  });
+
+  it('refuses a colour and a lock on one step', () => {
+    const r = validateFamilySpec({
+      name: 'b',
+      hue: 259,
+      colors: [{ name: 'Brand', value: '#1d4ed8', step: '700' }],
+      locks: { '700': '#ff0000' },
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors[0]!.path).toBe('family.locks.700');
+      expect(r.errors[0]!.message).toContain('already claimed by family.colors[0]');
+    }
+  });
+
+  it('refuses two locks on one step, one by name and one by index', () => {
+    const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '700': '#1d4ed8', '8': '#f00' } });
+    expect(r.ok).toBe(false);
+    if (!r.ok)
+      expect(r.errors[0]!.message).toMatch(/step 700 is already claimed by family\.locks\./);
+  });
+
+  it('refuses more colours than the family has steps', () => {
+    const r = validateFamilySpec({
+      name: 'g',
+      hue: 0,
+      steps: 2,
+      colors: [{ value: '#111111' }, { value: '#121212' }, { value: '#131313' }],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toContain('3 colors for 2 steps');
   });
 });
 

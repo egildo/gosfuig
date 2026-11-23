@@ -79,7 +79,7 @@ Arguments:
 
 Options:
   -o, --out <dir>     Output directory (default: out)
-  --srgb              Export hex-only tokens instead of OKLCH + hex
+  --srgb              Export sRGB components + hex instead of OKLCH + hex
   --no-dashboard      Skip writing dashboard.html
   --emit-config       Also write the normalized spec as palette.config.json
   --template <t>      Apply a house style as a base: a built-in name or a .json

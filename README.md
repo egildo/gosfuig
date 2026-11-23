@@ -77,7 +77,7 @@ gosfuig: invalid palette spec (3 problems)
   families[1].lightnes: unknown field (expected name, hue, chroma, lightness, steps, colors, locks, $extensions)
 ```
 
-Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
+Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. A colour with alpha below 1 is refused too: a step is opaque, and dropping the alpha would quietly deliver a different colour. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
 
 ### Named colours, and the path through them
 
@@ -139,7 +139,12 @@ which emits, flat at the root beside the family groups:
 
 ```json
 {
-  "green": { "$type": "color", "600": { "$value": "#0f7b4a" } },
+  "green": {
+    "$type": "color",
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.5147, 0.1191, 156.52], "hex": "#0f7b4a" }
+    }
+  },
   "brand-green": { "$type": "color", "$value": "{green.600}" }
 }
 ```
@@ -187,7 +192,7 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 }
 ```
 
-Those five fields are the whole format — `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -263,9 +268,11 @@ seedFamily({
 
 `seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array.
 
+Two seeds get special treatment. A gray, black or white seed has no hue, so it makes a neutral family with no chroma at any step. A light, vivid seed near the light end, where the chroma bump is nearly flat, would need an absurd peak to pass through it; the peak is capped at the most chroma sRGB holds at the seed's hue, and the routing makes up the rest at the seed's step.
+
 ### Step scales
 
-The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder. `makeScale(n)` exposes a scale directly.
+The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder, which names at most 91 steps uniquely, so more are refused. `makeScale(n)` exposes a scale directly.
 
 ### Fidelity: what the engine could not deliver
 
@@ -280,11 +287,11 @@ s.clamped; // true when chroma had to be reduced
 chromaLoss(s); // how much
 ```
 
-and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip.
+and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
 
 ```
-cyan: PASS — worst 700 on 200 = 5.03 WCAG (APCA 52)
-  ↳ chroma clamped at 4 step(s) [400, 500, 600, 700] — worst 500: 0.157 → 0.115
+cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
+  ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078
     (sRGB cannot hold this chroma at this hue)
 ```
 
@@ -300,8 +307,10 @@ The accessibility contract is: the **darkest K** steps, used as foreground text,
 
 ```ts
 toW3CTokens(palette); // OKLCH components + hex fallback (default)
-toW3CTokens(palette, { colorSpace: 'srgb' }); // hex strings only
+toW3CTokens(palette, { colorSpace: 'srgb' }); // sRGB components (0..1) + hex fallback
 ```
+
+Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`.
 
 #### Shaping the emitted tree
 
@@ -329,7 +338,7 @@ What the tokens are **called** and how they **nest** is separate from what they 
 | `flatten`   | one level of joined keys (`color-brand-500`) instead of nested groups   |
 | `separator` | joiner for `flatten`, and for the `kebab` style. Default `-`            |
 
-**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still strips `.`, `{` and `}`, since those break `{group.token}` reference resolution.
+**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`).
 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
 
@@ -352,7 +361,7 @@ Resolves a palette spec, prints the contract summary, and writes `tokens.json` (
 
 ```sh
 gosfuig palette.config.mjs -o tokens        # emit to ./tokens
-gosfuig palette.json --srgb --no-dashboard  # hex-only tokens, no dashboard
+gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
 gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
 gosfuig palette.config.mjs --emit-config    # also freeze the spec to palette.config.json
 gosfuig --templates                         # list the built-in house styles
@@ -395,7 +404,7 @@ Config save/load uses the same `palette.config.json` the CLI takes, so a session
 ```sh
 npm run typecheck   # tsc, no emit
 npm test            # vitest
-npm run check       # typecheck + test
+npm run check       # typecheck + test + lint
 npm run build       # emit the library to dist/
 npm run demo        # run examples/run.ts -> out/
 ```

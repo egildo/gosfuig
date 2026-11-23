@@ -24,12 +24,38 @@ export interface Oklch {
 
 const inSrgb = inGamut('rgb');
 
-/** Parse any CSS color string (hex, rgb(), oklch(), named, ...) into OKLCH. */
+/**
+ * Parse any CSS color string (hex, rgb(), oklch(), named, ...) into OKLCH.
+ *
+ * A translucent color is refused: a step is opaque, and dropping the alpha
+ * would quietly hand back a different color from the one written.
+ */
 export function parse(input: string | Oklch): Oklch {
   if (typeof input !== 'string') return normalize(input);
   const o = toOklch(input);
   if (!o) throw new Error(`gosfuig: cannot parse color "${input}"`);
+  if (o.alpha !== undefined && o.alpha < 1) {
+    throw new Error(
+      `gosfuig: color "${input}" is translucent (alpha ${round(o.alpha, 3)}), ` +
+        `and a palette step is opaque. Give the color without alpha.`,
+    );
+  }
   return normalize({ l: o.l, c: o.c, h: o.h ?? 0 });
+}
+
+/**
+ * Chroma below which a color has no hue worth reading.
+ *
+ * A gray parses with C 0 and the hue `parse` fills in as 0, which is a red. A
+ * gray written in another space, like `lab(50% 0 0)`, converts with a chroma of
+ * float noise (~1e-8) and an arbitrary hue. Either way the hue is not the
+ * color's, and nothing should be steered by it.
+ */
+const ACHROMATIC_CHROMA = 1e-6;
+
+/** True for a gray, black or white: a color whose `h` carries no information. */
+export function isAchromatic(o: Oklch): boolean {
+  return o.c < ACHROMATIC_CHROMA;
 }
 
 /**
@@ -91,6 +117,26 @@ export function gamutClamp(o: Oklch): Oklch {
   if (isInGamut(n)) return n;
   const clamped = clampChroma({ mode: 'oklch', ...n }, 'oklch', 'rgb');
   return { l: clamped.l, c: clamped.c, h: clamped.h ?? 0 };
+}
+
+/**
+ * The most chroma sRGB holds at hue `h`, at any lightness: the hue's cusp.
+ *
+ * The displayable slice of one hue rises from black to the cusp and falls to
+ * white, so the reachable chroma is unimodal in L and a ternary search finds
+ * its peak.
+ */
+export function maxChroma(h: number): number {
+  const reach = (l: number) => gamutClamp({ l, c: 0.5, h }).c;
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 40; k++) {
+    const a = lo + (hi - lo) / 3;
+    const b = hi - (hi - lo) / 3;
+    if (reach(a) < reach(b)) lo = a;
+    else hi = b;
+  }
+  return reach((lo + hi) / 2);
 }
 
 /** OKLCH -> #rrggbb, gamut-mapped. */

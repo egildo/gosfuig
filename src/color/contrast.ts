@@ -15,7 +15,10 @@ import { toHex, toRgb255, parse, type Oklch } from './oklch.js';
 
 export type ColorIn = string | Oklch;
 
-const hexOf = (c: ColorIn): string => (typeof c === 'string' ? c : toHex(c));
+// Both models measure the color as displayed, so a string is parsed and
+// gamut-mapped exactly like an Oklch input. Measured raw, an out-of-gamut string
+// could pass AA as a color no screen can show.
+const hexOf = (c: ColorIn): string => toHex(typeof c === 'string' ? parse(c) : c);
 const bytesOf = (c: ColorIn): [number, number, number] =>
   toRgb255(typeof c === 'string' ? parse(c) : c);
 
