@@ -25,7 +25,15 @@ import {
   bumpPeakFor,
 } from './curves.js';
 import { STEP_COUNT, makeScale, type Scale, type StepName } from './naming.js';
-import { parse, gamutClamp, normalize, toHex, toCss, type Oklch } from './color/oklch.js';
+import {
+  parse,
+  gamutClamp,
+  normalize,
+  isAchromatic,
+  toHex,
+  toCss,
+  type Oklch,
+} from './color/oklch.js';
 
 /** Chroma difference below this is float noise, not a real gamut loss. */
 const CLAMP_EPSILON = 1e-6;
@@ -254,6 +262,12 @@ export function resolveFamily(spec: FamilySpec): Family {
 
   const pinned = placeColors(spec, scale, baseL);
 
+  // A gray has no hue of its own, so it takes the family's at its step. Left
+  // with the 0 that parsing gives it, it would drag the ramp's hue toward red.
+  for (const [i, c] of pinned) {
+    if (isAchromatic(c.oklch)) c.oklch = { ...c.oklch, h: baseH[i]! };
+  }
+
   // Route the ramp through its named colors.
   //
   // For each axis, take the residual (what the color is, minus what the base
@@ -303,13 +317,14 @@ export function resolveFamily(spec: FamilySpec): Family {
         break;
       }
     }
-    if (hi.i === lo.i) return lo;
+    if (i === hi.i) return hi;
     const f = (i - lo.i) / (hi.i - lo.i);
     return {
       i,
       l: lo.l + (hi.l - lo.l) * f,
       c: lo.c + (hi.c - lo.c) * f,
-      h: lo.h + (hi.h - lo.h) * f,
+      // Hue residuals are angles too: between two colours, the short way.
+      h: lo.h + hueDelta(lo.h, hi.h) * f,
     };
   };
 

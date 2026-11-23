@@ -33,6 +33,21 @@ export function parse(input: string | Oklch): Oklch {
 }
 
 /**
+ * Chroma below which a color has no hue worth reading.
+ *
+ * A gray parses with C 0 and the hue `parse` fills in as 0, which is a red. A
+ * gray written in another space, like `lab(50% 0 0)`, converts with a chroma of
+ * float noise (~1e-8) and an arbitrary hue. Either way the hue is not the
+ * color's, and nothing should be steered by it.
+ */
+const ACHROMATIC_CHROMA = 1e-6;
+
+/** True for a gray, black or white: a color whose `h` carries no information. */
+export function isAchromatic(o: Oklch): boolean {
+  return o.c < ACHROMATIC_CHROMA;
+}
+
+/**
  * Put an OKLCH triple in canonical range: L into [0,1], C non-negative, H wrapped
  * into [0,360). Says nothing about whether the result is displayable.
  */
