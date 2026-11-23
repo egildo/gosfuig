@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { validateFamilySpec } from '../src/spec.js';
 import {
   parse,
   isInGamut,
@@ -29,6 +30,16 @@ describe('parse', () => {
 
   it('throws on unparseable input', () => {
     expect(() => parse('not-a-color')).toThrow(/cannot parse/);
+  });
+
+  it('refuses a translucent color with a sentence, rather than making it opaque', () => {
+    for (const c of ['#1d4ed880', 'rgb(0 0 0 / 0.5)', 'transparent']) {
+      expect(() => parse(c)).toThrow(/is translucent/);
+    }
+    expect(parse('rgb(0 0 0 / 1)')).toEqual(parse('#000000'));
+    const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '700': '#1d4ed880' } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toMatch(/^color "#1d4ed880" is translucent/);
   });
 
   it('normalizes hue into [0,360)', () => {

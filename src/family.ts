@@ -180,7 +180,7 @@ export interface NamedColor {
    * emitted at all — token files never grow entries on their own.
    */
   alias?: string;
-  /** Any CSS color or OKLCH. */
+  /** Any opaque CSS color, or OKLCH. */
   value: string | Oklch;
   /**
    * Step name ("700") or 0-based index. Omitted = best lightness fit.

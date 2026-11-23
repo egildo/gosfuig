@@ -261,8 +261,9 @@ function validateColorValue(value: unknown, path: string, errors: SpecError[]): 
   }
   try {
     parse(value);
-  } catch {
-    errors.push({ path, message: `cannot parse color ${JSON.stringify(value)}` });
+  } catch (err) {
+    // parse says why: unparseable, or translucent.
+    errors.push({ path, message: (err as Error).message.replace(/^gosfuig: /, '') });
   }
 }
 

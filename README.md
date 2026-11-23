@@ -77,7 +77,7 @@ gosfuig: invalid palette spec (3 problems)
   families[1].lightnes: unknown field (expected name, hue, chroma, lightness, steps, colors, locks, $extensions)
 ```
 
-Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
+Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. A colour with alpha below 1 is refused too: a step is opaque, and dropping the alpha would quietly deliver a different colour. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
 
 ### Named colours, and the path through them
 

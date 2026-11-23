@@ -24,11 +24,22 @@ export interface Oklch {
 
 const inSrgb = inGamut('rgb');
 
-/** Parse any CSS color string (hex, rgb(), oklch(), named, ...) into OKLCH. */
+/**
+ * Parse any CSS color string (hex, rgb(), oklch(), named, ...) into OKLCH.
+ *
+ * A translucent color is refused: a step is opaque, and dropping the alpha
+ * would quietly hand back a different color from the one written.
+ */
 export function parse(input: string | Oklch): Oklch {
   if (typeof input !== 'string') return normalize(input);
   const o = toOklch(input);
   if (!o) throw new Error(`gosfuig: cannot parse color "${input}"`);
+  if (o.alpha !== undefined && o.alpha < 1) {
+    throw new Error(
+      `gosfuig: color "${input}" is translucent (alpha ${round(o.alpha, 3)}), ` +
+        `and a palette step is opaque. Give the color without alpha.`,
+    );
+  }
   return normalize({ l: o.l, c: o.c, h: o.h ?? 0 });
 }
 
