@@ -37,6 +37,14 @@ describe('evaluate', () => {
     expect(v.passesAAA).toBe(false);
   });
 
+  it('measures a string as displayed, gamut-mapped like an Oklch input', () => {
+    // Outside sRGB: unmapped, this string passed AA at 4.60 against white, while
+    // the colour that can actually be shown (#ec007d) gives 4.32.
+    const s = 'oklch(0.61 0.35 0)';
+    expect(wcag(s, '#ffffff')).toBeCloseTo(wcag(parse(s), '#ffffff'), 10);
+    expect(evaluate(s, '#ffffff').passesAA).toBe(false);
+  });
+
   it('accepts both string and Oklch inputs', () => {
     const a = evaluate('#000000', '#ffffff');
     const b = evaluate(parse('#000000'), parse('#ffffff'));
