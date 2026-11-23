@@ -70,6 +70,32 @@ describe('toW3CTokens', () => {
 });
 
 describe('names DTCG reserves', () => {
+  /** Every key of the emitted tree, at any depth, that is not a token's own property. */
+  const names = (node: unknown): string[] =>
+    typeof node !== 'object' || node === null
+      ? []
+      : Object.entries(node).flatMap(([k, v]) =>
+          k === '$value' ? [] : [...(k === '$type' ? [] : [k]), ...names(v)],
+        );
+
+  it('emits only legal names, whatever the families are called', () => {
+    const p = resolvePalette({
+      families: ['signal.blue', 'a{b}c', ' spaced  out ', 'Camel Case', 'x/y'].map((name, i) => ({
+        name,
+        hue: i * 60,
+        steps: 3,
+        colors: [{ value: '#808080', alias: `${name} alias` }],
+      })),
+    });
+    for (const slug of ['kebab', 'camel', 'snake', 'none'] as const) {
+      for (const flatten of [false, true]) {
+        for (const k of names(toW3CTokens(p, { slug, flatten, prefix: 'color.core' }))) {
+          expect(k, `${slug}${flatten ? ' flat' : ''}`).not.toMatch(/[.{}]|^\$/);
+        }
+      }
+    }
+  });
+
   it('refuses a name that would emit starting with "$", which DTCG keeps for its own properties', () => {
     const p = (name: string, alias?: string) =>
       resolvePalette({
