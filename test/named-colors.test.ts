@@ -484,6 +484,38 @@ describe('conflicts between named colours', () => {
     });
     expect(r.ok).toBe(false);
   });
+
+  it('refuses a colour and a lock on one step', () => {
+    const r = validateFamilySpec({
+      name: 'b',
+      hue: 259,
+      colors: [{ name: 'Brand', value: '#1d4ed8', step: '700' }],
+      locks: { '700': '#ff0000' },
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors[0]!.path).toBe('family.locks.700');
+      expect(r.errors[0]!.message).toContain('already claimed by family.colors[0]');
+    }
+  });
+
+  it('refuses two locks on one step, one by name and one by index', () => {
+    const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '700': '#1d4ed8', '8': '#f00' } });
+    expect(r.ok).toBe(false);
+    if (!r.ok)
+      expect(r.errors[0]!.message).toMatch(/step 700 is already claimed by family\.locks\./);
+  });
+
+  it('refuses more colours than the family has steps', () => {
+    const r = validateFamilySpec({
+      name: 'g',
+      hue: 0,
+      steps: 2,
+      colors: [{ value: '#111111' }, { value: '#121212' }, { value: '#131313' }],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toContain('3 colors for 2 steps');
+  });
 });
 
 /**

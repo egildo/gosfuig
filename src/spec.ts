@@ -16,7 +16,7 @@
 import { CURVE_KINDS, type CurveSpec } from './curves.js';
 import { SLUG_STYLES } from './export/shape.js';
 import { ALIAS_MODES } from './export/w3c.js';
-import { makeScale, STEP_COUNT } from './naming.js';
+import { makeScale, STEP_COUNT, type Scale } from './naming.js';
 import { parse } from './color/oklch.js';
 import type { FamilySpec } from './family.js';
 import type { PaletteSpec } from './palette.js';
@@ -136,9 +136,36 @@ function validateNumberOrCurve(
   errors.push({ path, message: `expected a number or a curve spec, got ${describe(input)}` });
 }
 
+/**
+ * Claim a step for the color at `at`, or report who already holds it.
+ *
+ * Two colors on one step means one of them is silently discarded, which is the
+ * worst outcome available. Caught here, before the engine — across `colors`
+ * and `locks` alike, and whether the step is written as a name or an index.
+ */
+function claimStep(
+  key: string,
+  scale: Scale,
+  claimed: Map<number, string>,
+  at: string,
+  errors: SpecError[],
+): void {
+  const index = scale.names.includes(key) ? scale.indexOf(key) : Number(key);
+  const clash = claimed.get(index);
+  if (clash !== undefined) {
+    errors.push({
+      path: at,
+      message: `step ${scale.names[index]} is already claimed by ${clash} — two colors cannot share a step`,
+    });
+  } else {
+    claimed.set(index, at.replace(/\.step$/, ''));
+  }
+}
+
 function validateLocks(
   locks: unknown,
-  steps: number | undefined,
+  scale: Scale | null,
+  claimed: Map<number, string>,
   path: string,
   errors: SpecError[],
 ): void {
@@ -146,12 +173,6 @@ function validateLocks(
     errors.push({ path, message: `expected an object of step -> color, got ${describe(locks)}` });
     return;
   }
-  // Only check key membership when the step count itself is usable.
-  const scale =
-    steps === undefined || (Number.isInteger(steps) && steps >= 2)
-      ? makeScale(steps ?? STEP_COUNT)
-      : null;
-
   for (const [key, value] of Object.entries(locks)) {
     if (scale) {
       const known = scale.names.includes(key) || isStepIndex(key, scale.count);
@@ -162,6 +183,7 @@ function validateLocks(
         });
         continue;
       }
+      claimStep(key, scale, claimed, `${path}.${key}`, errors);
     }
     validateColorValue(value, `${path}.${key}`, errors);
   }
@@ -170,7 +192,8 @@ function validateLocks(
 /** The named-color list: the brand facts a family's ramp must route through. */
 function validateColors(
   colors: unknown,
-  steps: number | undefined,
+  scale: Scale | null,
+  claimed: Map<number, string>,
   path: string,
   errors: SpecError[],
 ): void {
@@ -178,14 +201,6 @@ function validateColors(
     errors.push({ path, message: `expected an array of named colors, got ${describe(colors)}` });
     return;
   }
-  const scale =
-    steps === undefined || (Number.isInteger(steps) && steps >= 2)
-      ? makeScale(steps ?? STEP_COUNT)
-      : null;
-
-  /** step index -> the index of the color that claimed it first. */
-  const claimed = new Map<number, number>();
-
   colors.forEach((color, i) => {
     const at = `${path}[${i}]`;
     if (!isRecord(color)) {
@@ -214,18 +229,7 @@ function validateColors(
           message: `not a step of this ${scale.count}-step scale (names: ${scale.names.join(', ')}; or an index 0..${scale.count - 1})`,
         });
       } else {
-        // Two colors on one step means one of them is silently discarded, which
-        // is the worst outcome available. Caught here, before the engine.
-        const index = scale.names.includes(key) ? scale.indexOf(key) : Number(key);
-        const clash = claimed.get(index);
-        if (clash !== undefined) {
-          errors.push({
-            path: `${at}.step`,
-            message: `step ${scale.names[index]} is already claimed by ${path}[${clash}] — two colors cannot share a step`,
-          });
-        } else {
-          claimed.set(index, i);
-        }
+        claimStep(key, scale, claimed, `${at}.step`, errors);
       }
     }
 
@@ -393,11 +397,28 @@ export function validateFamilySpec(input: unknown, path = 'family'): SpecResult<
     }
   }
 
+  // Step membership is only checked when the step count itself is usable.
+  const scale = errors.some((e) => e.path === `${path}.steps`)
+    ? null
+    : makeScale(steps ?? STEP_COUNT);
+  /** step index -> the path of the color that claimed it first. */
+  const claimed = new Map<number, string>();
+
   if ('colors' in input && input.colors !== undefined)
-    validateColors(input.colors, steps, `${path}.colors`, errors);
+    validateColors(input.colors, scale, claimed, `${path}.colors`, errors);
 
   if ('locks' in input && input.locks !== undefined)
-    validateLocks(input.locks, steps, `${path}.locks`, errors);
+    validateLocks(input.locks, scale, claimed, `${path}.locks`, errors);
+
+  // Unplaced colors take free steps, so they only collide once there are none.
+  const declared =
+    (Array.isArray(input.colors) ? input.colors.length : 0) +
+    (isRecord(input.locks) ? Object.keys(input.locks).length : 0);
+  if (scale && declared > scale.count)
+    errors.push({
+      path,
+      message: `${declared} colors for ${scale.count} steps — a step holds one color, so one would be silently dropped`,
+    });
 
   if ('$extensions' in input && input.$extensions !== undefined && !isRecord(input.$extensions))
     errors.push({
