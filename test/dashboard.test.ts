@@ -45,6 +45,17 @@ describe('renderDashboard', () => {
     expect(count(html, 'class="cell ')).toBe(25);
   });
 
+  it('lays out the strip and states the contract for the family’s own step count', () => {
+    const html = renderDashboard(
+      resolvePalette({ families: [{ name: 'green', hue: 150, steps: 5 }] }),
+    );
+    const k = contractRegion(5).dark.length;
+    expect(html).toContain('repeat(5,1fr)');
+    expect(html).not.toContain('repeat(12,1fr)');
+    expect(html).toContain(`${k} darkest on ${k} lightest`);
+    expect(html).not.toContain('4 darkest');
+  });
+
   it('outlines exactly the contract region', () => {
     const html = renderDashboard(resolvePalette({ families: [{ name: 'green', hue: 150 }] }));
     const region = contractRegion(12);
