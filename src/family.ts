@@ -30,6 +30,7 @@ import {
   gamutClamp,
   normalize,
   isAchromatic,
+  maxChroma,
   toHex,
   toCss,
   type Oklch,
@@ -396,7 +397,9 @@ export interface SeedSpec {
   /**
    * Peak chroma, or a full chroma curve spec. Default: derived from the seed so
    * the chroma ramp passes through the seed's own chroma at its step — the
-   * family inherits the seed's colorfulness instead of a fixed default.
+   * family inherits the seed's colorfulness instead of a fixed default. The
+   * peak never exceeds the most chroma sRGB holds at the seed's hue, and a gray
+   * seed gets no chroma at all.
    */
   chroma?: number | CurveSpec;
   /**
@@ -427,7 +430,15 @@ export function seedFamily(spec: SeedSpec): FamilySpec {
     torsion === 0
       ? seed.h
       : { kind: 'hueRamp', start: seed.h - torsion * tSeed, end: seed.h + torsion * (1 - tSeed) };
-  const chroma = spec.chroma ?? bumpPeakFor(seed.c, tSeed);
+  // A gray seed makes a neutral family: no chroma anywhere, where the default
+  // bump's floors would tint its ends. Otherwise the peak that passes through
+  // the seed, capped at the most chroma sRGB holds at its hue: near the light
+  // end the bump is almost flat, and inverting it asks for absurd peaks.
+  const chroma =
+    spec.chroma ??
+    (isAchromatic(seed)
+      ? { kind: 'constant' as const, value: 0 }
+      : Math.min(bumpPeakFor(seed.c, tSeed), maxChroma(seed.h)));
   return {
     name: spec.name,
     hue,

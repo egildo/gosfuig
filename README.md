@@ -263,6 +263,8 @@ seedFamily({
 
 `seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array.
 
+Two seeds get special treatment. A gray, black or white seed has no hue, so it makes a neutral family with no chroma at any step. A light, vivid seed near the light end, where the chroma bump is nearly flat, would need an absurd peak to pass through it; the peak is capped at the most chroma sRGB holds at the seed's hue, and the routing makes up the rest at the seed's step.
+
 ### Step scales
 
 The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder. `makeScale(n)` exposes a scale directly.

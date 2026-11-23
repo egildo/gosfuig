@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { seedFamily, resolveFamily } from '../src/family.js';
-import { parse, toHex } from '../src/color/oklch.js';
+import { parse, toHex, gamutClamp } from '../src/color/oklch.js';
+import { validateFamilySpec } from '../src/spec.js';
 import { defaultChroma, bumpPeakFor } from '../src/curves.js';
 import { STEP_NAMES, STEP_T } from '../src/naming.js';
 
@@ -15,6 +16,64 @@ describe('bumpPeakFor', () => {
   it('returns the value itself at the endpoints (floor-only, peak-independent)', () => {
     expect(bumpPeakFor(0.09, 0)).toBe(0.09);
     expect(bumpPeakFor(0.09, 1)).toBe(0.09);
+  });
+
+  it('never returns a negative peak, which no bump can have', () => {
+    // A chroma below the floors cannot be reached by any peak; the inverse
+    // used to answer with a negative one the validator then refused.
+    for (const t of [0.1, 0.3, 0.7, 0.9]) expect(bumpPeakFor(0, t)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('seedFamily from a gray', () => {
+  for (const [seed, step] of [
+    ['#6b6b6b', '500'],
+    ['#262626', '800'],
+    ['#ffffff', '25'],
+  ] as const) {
+    it(`gives a neutral family that validates: ${seed} on ${step}`, () => {
+      const spec = seedFamily({ name: 'gray', seed, step });
+      expect(validateFamilySpec(spec).ok).toBe(true);
+      const fam = resolveFamily(spec);
+      // No tinted ends: the default chroma floors would make 50 pink and 950 maroon.
+      for (const s of fam.swatches) {
+        expect(s.oklch.c).toBeLessThan(1e-6);
+        const [r, g, b] = [1, 3, 5].map((i) => s.hex.slice(i, i + 2));
+        expect(r === g && g === b).toBe(true);
+      }
+      expect(fam.swatches.find((s) => s.name === step)!.hex).toBe(seed);
+    });
+  }
+});
+
+describe('seedFamily from a light, vivid seed', () => {
+  /** The most chroma sRGB holds at hue `h`, at any lightness: an independent sweep. */
+  const cusp = (h: number) => {
+    let best = 0;
+    for (let l = 0; l <= 1; l += 0.0005) best = Math.max(best, gamutClamp({ l, c: 0.5, h }).c);
+    return best;
+  };
+
+  it('does not ask for a peak chroma sRGB cannot hold at the seed hue', () => {
+    // Near the light end the bump is nearly flat, so inverting it amplifies:
+    // #fde047 on 50 asked for a peak of 2.556.
+    for (const [seed, step] of [
+      ['#fde047', '50'],
+      ['#facc15', '100'],
+      ['#22d3ee', '200'],
+    ] as const) {
+      const peak = seedFamily({ name: 'x', seed, step }).chroma as number;
+      expect(peak).toBeLessThanOrEqual(cusp(parse(seed).h) + 1e-4);
+      expect(peak).toBeGreaterThan(cusp(parse(seed).h) - 1e-3);
+    }
+  });
+
+  it('leaves a peak sRGB can hold exactly where the inverse put it', () => {
+    const seed = parse('#facc15');
+    const t = STEP_T[STEP_NAMES.indexOf('500')]!;
+    expect(seedFamily({ name: 'x', seed: '#facc15', step: '500' }).chroma).toBe(
+      bumpPeakFor(seed.c, t),
+    );
   });
 });
 

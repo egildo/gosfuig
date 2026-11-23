@@ -108,6 +108,26 @@ export function gamutClamp(o: Oklch): Oklch {
   return { l: clamped.l, c: clamped.c, h: clamped.h ?? 0 };
 }
 
+/**
+ * The most chroma sRGB holds at hue `h`, at any lightness: the hue's cusp.
+ *
+ * The displayable slice of one hue rises from black to the cusp and falls to
+ * white, so the reachable chroma is unimodal in L and a ternary search finds
+ * its peak.
+ */
+export function maxChroma(h: number): number {
+  const reach = (l: number) => gamutClamp({ l, c: 0.5, h }).c;
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 40; k++) {
+    const a = lo + (hi - lo) / 3;
+    const b = hi - (hi - lo) / 3;
+    if (reach(a) < reach(b)) lo = a;
+    else hi = b;
+  }
+  return reach((lo + hi) / 2);
+}
+
 /** OKLCH -> #rrggbb, gamut-mapped. */
 export function toHex(o: Oklch): string {
   return formatHex({ mode: 'oklch', ...gamutClamp(o) })!.toLowerCase();
