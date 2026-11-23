@@ -272,7 +272,7 @@ Two seeds get special treatment. A gray, black or white seed has no hue, so it m
 
 ### Step scales
 
-The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder. `makeScale(n)` exposes a scale directly.
+The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder, which names at most 91 steps uniquely, so more are refused. `makeScale(n)` exposes a scale directly.
 
 ### Fidelity: what the engine could not deliver
 

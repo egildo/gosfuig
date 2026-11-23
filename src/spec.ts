@@ -16,7 +16,7 @@
 import { CURVE_KINDS, type CurveSpec } from './curves.js';
 import { SLUG_STYLES } from './export/shape.js';
 import { ALIAS_MODES } from './export/w3c.js';
-import { makeScale, STEP_COUNT, type Scale } from './naming.js';
+import { makeScale, MAX_STEPS, STEP_COUNT, type Scale } from './naming.js';
 import { parse } from './color/oklch.js';
 import type { FamilySpec } from './family.js';
 import type { PaletteSpec } from './palette.js';
@@ -392,10 +392,14 @@ export function validateFamilySpec(input: unknown, path = 'family'): SpecResult<
 
   let steps: number | undefined;
   if ('steps' in input && input.steps !== undefined) {
-    if (!Number.isInteger(input.steps) || (input.steps as number) < 2) {
+    if (
+      !Number.isInteger(input.steps) ||
+      (input.steps as number) < 2 ||
+      (input.steps as number) > MAX_STEPS
+    ) {
       errors.push({
         path: `${path}.steps`,
-        message: `expected an integer >= 2, got ${describe(input.steps)}`,
+        message: `expected an integer >= 2 and <= ${MAX_STEPS}, got ${describe(input.steps)}`,
       });
     } else {
       steps = input.steps as number;
