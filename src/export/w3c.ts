@@ -21,14 +21,18 @@
  */
 import type { Palette } from '../palette.js';
 import type { Swatch } from '../family.js';
+import { toRgb255 } from '../color/oklch.js';
 import { shapeEntries, assemble, slugify, referenceFor, type TokenShape } from './shape.js';
 
 export interface W3CExportOptions extends TokenShape {
-  /** Stored color space. 'oklch' keeps the perceptual definition (default); 'srgb' emits hex only. */
+  /**
+   * Stored color space. 'oklch' keeps the perceptual definition (default);
+   * 'srgb' stores the displayed color's sRGB components, 0..1.
+   */
   colorSpace?: 'oklch' | 'srgb';
-  /** Include a `hex` fallback alongside oklch components. Default true. */
+  /** Include a `hex` fallback alongside the components. Default true. */
   hexFallback?: boolean;
-  /** Round OKLCH components to this many decimals. Default 4. */
+  /** Round components to this many decimals (OKLCH hue: always 2). Default 4. */
   precision?: number;
   /**
    * How a named color's `alias` is emitted, flat at the root.
@@ -46,8 +50,11 @@ export interface W3CExportOptions extends TokenShape {
 
 export const ALIAS_MODES = ['reference', 'inline', 'off'] as const;
 
-type ColorValue =
-  string | { colorSpace: 'oklch'; components: [number, number, number]; hex?: string };
+type ColorValue = {
+  colorSpace: 'oklch' | 'srgb';
+  components: [number, number, number];
+  hex?: string;
+};
 
 export interface ColorToken {
   $value: ColorValue;
@@ -115,12 +122,23 @@ function token(
   hexFallback: boolean,
   precision: number,
 ): ColorToken {
-  if (colorSpace === 'srgb') return { $value: s.hex };
+  const hex = hexFallback ? { hex: s.hex } : {};
+  if (colorSpace === 'srgb') {
+    // From the bytes the hex is made of, so components and hex cannot disagree
+    // and no channel strays outside 0..1.
+    const [r, g, b] = toRgb255(s.oklch).map((x) => round(x / 255, precision));
+    return { $value: { colorSpace: 'srgb', components: [r!, g!, b!], ...hex } };
+  }
   return {
     $value: {
       colorSpace: 'oklch',
-      components: [round(s.oklch.l, precision), round(s.oklch.c, precision), round(s.oklch.h, 2)],
-      ...(hexFallback ? { hex: s.hex } : {}),
+      // DTCG's hue range stops short of 360, which a hue just under it rounds to.
+      components: [
+        round(s.oklch.l, precision),
+        round(s.oklch.c, precision),
+        round(s.oklch.h, 2) % 360,
+      ],
+      ...hex,
     },
   };
 }

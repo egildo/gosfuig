@@ -56,7 +56,7 @@ const restored = loadSession();
 
 let steps = restored?.steps ?? DEFAULT_STEPS; // palette-wide step count
 let openGrid = -1; // index of the family whose contrast grid is expanded (-1 = none)
-let exportFmt: 'hex' | 'oklch' = 'hex';
+let exportFmt: 'srgb' | 'oklch' = 'srgb';
 let paletteName = 'gosfuig studio';
 /** Token shape from an imported config. No UI yet; carried so it survives. */
 let exportShape: W3CExportOptions | undefined = restored?.export;
@@ -911,13 +911,13 @@ function tokensJson(): string {
     families: families.map((f) => resolveFamily(toSpec(f))),
   };
   // Any shape declared by an imported config applies here too, so what the
-  // panel shows is what the CLI would write. The hex/oklch toggle overrides
+  // panel shows is what the CLI would write. The srgb/oklch toggle overrides
   // just the color space.
   try {
     return JSON.stringify(
       toW3CTokens(palette, {
         ...exportShape,
-        colorSpace: exportFmt === 'hex' ? 'srgb' : 'oklch',
+        colorSpace: exportFmt,
       }),
       null,
       2,
@@ -938,11 +938,11 @@ function renderExport(): void {
     'button',
     {
       onclick: () => {
-        exportFmt = 'hex';
+        exportFmt = 'srgb';
         renderExport();
       },
     },
-    ['hex'],
+    ['srgb'],
   );
   const segOklch = el(
     'button',
@@ -954,7 +954,7 @@ function renderExport(): void {
     },
     ['oklch'],
   );
-  (exportFmt === 'hex' ? segHex : segOklch).className = 'on';
+  (exportFmt === 'srgb' ? segHex : segOklch).className = 'on';
   const fmtSeg = el('div', { class: 'seg' }, [segHex, segOklch]);
 
   const copyBtn = el('button', { class: 'btn' }, ['copy']);

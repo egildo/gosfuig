@@ -234,7 +234,7 @@ describe('the three front-ends surface it', () => {
     const tokens = JSON.parse(readFileSync(join(out, 'tokens.json'), 'utf8'));
     // The realized (displayable) color is what ships, exactly as before.
     const fam = resolveFamily({ name: 'cyan', hue: 200, chroma: 0.16 });
-    expect(tokens.cyan['500'].$value).toBe(fam.swatches.find((s) => s.name === '500')!.hex);
+    expect(tokens.cyan['500'].$value.hex).toBe(fam.swatches.find((s) => s.name === '500')!.hex);
     expect(JSON.stringify(tokens)).not.toContain('requested');
   });
 });

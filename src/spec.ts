@@ -355,6 +355,11 @@ function validateExport(input: unknown, path: string, errors: SpecError[]): void
       path: `${path}.separator`,
       message: `expected a non-empty string, got ${describe(separator)}`,
     });
+  else if (typeof separator === 'string' && /[.{}]/.test(separator))
+    errors.push({
+      path: `${path}.separator`,
+      message: `expected no ".", "{" or "}", which break {group.token} references, got ${describe(separator)}`,
+    });
 
   for (const key of Object.keys(input)) {
     if (!EXPORT_KEYS.includes(key))

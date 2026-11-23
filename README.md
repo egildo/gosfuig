@@ -139,7 +139,12 @@ which emits, flat at the root beside the family groups:
 
 ```json
 {
-  "green": { "$type": "color", "600": { "$value": "#0f7b4a" } },
+  "green": {
+    "$type": "color",
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.5147, 0.1191, 156.52], "hex": "#0f7b4a" }
+    }
+  },
   "brand-green": { "$type": "color", "$value": "{green.600}" }
 }
 ```
@@ -302,8 +307,10 @@ The accessibility contract is: the **darkest K** steps, used as foreground text,
 
 ```ts
 toW3CTokens(palette); // OKLCH components + hex fallback (default)
-toW3CTokens(palette, { colorSpace: 'srgb' }); // hex strings only
+toW3CTokens(palette, { colorSpace: 'srgb' }); // sRGB components (0..1) + hex fallback
 ```
+
+Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`.
 
 #### Shaping the emitted tree
 
@@ -331,7 +338,7 @@ What the tokens are **called** and how they **nest** is separate from what they 
 | `flatten`   | one level of joined keys (`color-brand-500`) instead of nested groups   |
 | `separator` | joiner for `flatten`, and for the `kebab` style. Default `-`            |
 
-**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still strips `.`, `{` and `}`, since those break `{group.token}` reference resolution.
+**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`).
 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
 
@@ -354,7 +361,7 @@ Resolves a palette spec, prints the contract summary, and writes `tokens.json` (
 
 ```sh
 gosfuig palette.config.mjs -o tokens        # emit to ./tokens
-gosfuig palette.json --srgb --no-dashboard  # hex-only tokens, no dashboard
+gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
 gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
 gosfuig palette.config.mjs --emit-config    # also freeze the spec to palette.config.json
 gosfuig --templates                         # list the built-in house styles
