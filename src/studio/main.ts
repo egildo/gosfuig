@@ -47,30 +47,51 @@ import {
   fromConfig,
   saveSession,
   loadSession,
+  sessionProblem,
+  withTemplate,
   type StudioSession,
 } from './model.js';
 
 // ---- studio state ----
 // The document model, the spec bridge and persistence all live in ./model.ts;
 // this file is UI. A restored session wins over the built-in demo palette.
-const restored = loadSession();
+const stored = loadSession();
+/** Why the stored session cannot be shown. Storage then keeps it until the first edit. */
+const storedProblem = stored && sessionProblem(stored);
+const restored = storedProblem ? null : stored;
 
 let steps = restored?.steps ?? DEFAULT_STEPS; // palette-wide step count
 let openGrid = -1; // index of the family whose contrast grid is expanded (-1 = none)
 let exportFmt: 'srgb' | 'oklch' = 'srgb';
-let paletteName = 'gosfuig studio';
+let paletteName = restored?.name ?? 'gosfuig studio';
 /** Token shape from an imported config. No UI yet; carried so it survives. */
 let exportShape: W3CExportOptions | undefined = restored?.export;
 
 const families: FamilyState[] = restored?.families ?? defaultFamilies();
 
 const toSpec = (f: FamilyState) => familyToSpec(f, steps);
+const currentSession = (): StudioSession => ({ steps, families, export: exportShape });
 
-/** Persist after edits, coalesced so dragging a slider doesn't thrash storage. */
+/**
+ * Persist after edits, coalesced so dragging a slider doesn't thrash storage.
+ * Called by the edits and not by the redraw, so that opening the page never
+ * writes over a stored session that could not be shown.
+ */
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSave(): void {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveSession({ steps, families, export: exportShape }), 250);
+  saveTimer = setTimeout(() => saveSession({ ...currentSession(), name: paletteName }), 250);
+}
+
+/**
+ * Whether the engine can hold a session that a change would give. When it
+ * cannot, the note says why, and the caller keeps what it had.
+ */
+function accepts(next: StudioSession): boolean {
+  const problem = sessionProblem(next);
+  if (problem !== null) note(problem, 'bad');
+  else if (configNote.classList.contains('bad')) note(''); // about a change since undone
+  return problem === null;
 }
 
 /** Replace the whole session (import, or reset). */
@@ -198,7 +219,7 @@ const templateInput = el('input', {
 }) as HTMLInputElement;
 
 function saveConfig(): void {
-  const text = stringifyConfig(toConfig({ steps, families, export: exportShape }, paletteName));
+  const text = stringifyConfig(toConfig(currentSession(), paletteName));
   if (lastConfigUrl) URL.revokeObjectURL(lastConfigUrl);
   lastConfigUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = el('a', { href: lastConfigUrl, download: 'palette.config.json' }) as HTMLAnchorElement;
@@ -213,6 +234,7 @@ async function loadConfigFile(file: File): Promise<void> {
   try {
     const spec = parseConfig(await file.text(), file.name);
     const session = fromConfig(spec);
+    if (!accepts(session)) return;
     paletteName = spec.name ?? paletteName;
     adoptSession(session);
     note(`loaded ${file.name} — ${session.families.length} families, ${session.steps} steps`);
@@ -253,7 +275,7 @@ function templatePicker(): HTMLElement {
     if (choice === LOAD_TEMPLATE) return templateInput.click();
     const t = findTemplate(choice);
     if (!t) return;
-    applyTemplateToState(t);
+    if (!applyTemplateToState(t)) return;
     note(`applied "${t.name}" to all ${families.length} families — ${t.description ?? ''}`);
   });
   return sel;
@@ -279,10 +301,7 @@ function saveTemplateFile(): void {
   const name = window.prompt('Name this house style', suggested);
   if (name === null || name.trim() === '') return;
 
-  const template = templateFromSpec(
-    toConfig({ steps, families, export: exportShape }),
-    name.trim(),
-  );
+  const template = templateFromSpec(toConfig(currentSession()), name.trim());
   const text = JSON.stringify(template, null, 2) + '\n';
   if (lastTemplateUrl) URL.revokeObjectURL(lastTemplateUrl);
   lastTemplateUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -300,38 +319,19 @@ async function loadTemplateFile(file: File): Promise<void> {
           `name/description/steps/lightness/chroma/export)`,
       );
     }
-    applyTemplateToState(raw);
+    if (!applyTemplateToState(raw)) return;
     note(`applied "${raw.name}" from ${file.name} to all ${families.length} families`);
   } catch (err) {
     note(err instanceof Error ? err.message : String(err), 'bad');
   }
 }
 
-/** Write a template's policy into every family's sliders. */
-function applyTemplateToState(t: Template): void {
-  if (t.steps !== undefined) steps = t.steps;
-  for (const f of families) {
-    if (t.lightness?.kind === 'ramp') {
-      f.lightMax = t.lightness.max;
-      f.lightMin = t.lightness.min;
-      f.gamma = t.lightness.gamma ?? 1;
-      f.sCurve = t.lightness.sCurve ?? 0;
-    }
-    if (t.chroma !== undefined && typeof t.chroma !== 'number' && t.chroma.kind === 'bump') {
-      f.chroma = t.chroma.peak;
-      f.tPeak = t.chroma.tPeak ?? f.tPeak;
-      f.chromaLight = t.chroma.light ?? f.chromaLight;
-      f.chromaDark = t.chroma.dark ?? f.chromaDark;
-      f.chromaAuto = false;
-    } else if (typeof t.chroma === 'number') {
-      f.chroma = t.chroma;
-      f.chromaAuto = false;
-    }
-  }
-  if (t.export !== undefined) exportShape = t.export;
-  openGrid = -1;
-  scheduleSave();
-  mount();
+/** Write a template's policy into every family's sliders, or say why it cannot be. */
+function applyTemplateToState(t: Template): boolean {
+  const next = withTemplate(currentSession(), t);
+  if (!accepts(next)) return false;
+  adoptSession(next);
+  return true;
 }
 
 function resetSession(): void {
@@ -396,13 +396,19 @@ function mount(): void {
     step: 1,
     value: steps,
     oninput: (e) => {
-      steps = +(e.target as HTMLInputElement).value;
+      const input = e.target as HTMLInputElement;
+      if (!accepts({ ...currentSession(), steps: +input.value })) {
+        input.value = String(steps);
+        return;
+      }
+      steps = +input.value;
       stepsVal.textContent = String(steps);
       // Deliberately does NOT clamp each family's seedStep. `toSpec` already
       // clamps when it builds the spec, so lowering the step count and raising
       // it again restores the original pins instead of flattening them onto the
       // darkest step permanently.
       remountFamilies();
+      scheduleSave();
     },
   });
   app.append(
@@ -437,7 +443,6 @@ function refreshAll(): void {
   cards.forEach((c) => c.refresh());
   updateSummary();
   if (outEl.firstChild) renderExport();
-  scheduleSave();
 }
 
 function updateSummary(): void {
@@ -463,6 +468,11 @@ function buildCard(fi: number): Card {
     if (outEl.firstChild) renderExport();
     scheduleSave();
   };
+  /** The session as it would be with this family changed. */
+  const edited = (over: Partial<FamilyState>): StudioSession => ({
+    ...currentSession(),
+    families: families.map((f) => (f === fam ? { ...f, ...over } : f)),
+  });
 
   const nameInput = el('input', {
     type: 'text',
@@ -471,6 +481,7 @@ function buildCard(fi: number): Card {
     oninput: (e) => {
       fam.name = (e.target as HTMLInputElement).value;
       if (outEl.firstChild) renderExport();
+      scheduleSave();
     },
   });
 
@@ -515,7 +526,12 @@ function buildCard(fi: number): Card {
   const seedStepSel = el('select', {
     'aria-label': 'pin step',
     onchange: (e) => {
-      fam.seedStep = +(e.target as HTMLSelectElement).value;
+      const sel = e.target as HTMLSelectElement;
+      if (!accepts(edited({ seedStep: +sel.value }))) {
+        sel.value = String(Math.min(fam.seedStep, steps - 1));
+        return;
+      }
+      fam.seedStep = +sel.value;
       refreshSelf();
     },
   }) as HTMLSelectElement;
@@ -747,6 +763,9 @@ function buildCard(fi: number): Card {
   root.dataset.mode = fam.mode;
 
   function setMode(m: Mode): void {
+    // "free hue" leaves the carried colors out, so the step count may have moved
+    // away from them by the time the family goes back to "from color".
+    if (!accepts(edited({ mode: m }))) return;
     fam.mode = m;
     segFromColor.className = m === 'seed' ? 'on' : '';
     segFreeHue.className = m === 'free' ? 'on' : '';
@@ -881,12 +900,14 @@ function addFamily(): void {
   );
   openGrid = -1;
   remountFamilies();
+  scheduleSave();
 }
 function removeFamily(fi: number): void {
   families.splice(fi, 1);
   if (openGrid === fi) openGrid = -1;
   else if (openGrid > fi) openGrid -= 1;
   remountFamilies();
+  scheduleSave();
 }
 function copyCurvesToAll(fi: number): void {
   const src = families[fi]!;
@@ -902,6 +923,7 @@ function copyCurvesToAll(fi: number): void {
     f.hueTorsion = src.hueTorsion;
   }
   remountFamilies();
+  scheduleSave();
 }
 
 // ---- export panel ----
@@ -1015,3 +1037,9 @@ function normalizeHex(hex: string): string {
 }
 
 mount();
+if (storedProblem) {
+  note(
+    `the stored session cannot be shown, and the first edit here replaces it. ${storedProblem}`,
+    'bad',
+  );
+}

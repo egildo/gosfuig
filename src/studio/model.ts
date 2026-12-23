@@ -15,7 +15,9 @@ import { resolveFamily, seedFamily, type FamilySpec, type NamedColor } from '../
 import { type CurveSpec, isCurveSpec } from '../curves.js';
 import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
+import { parsePaletteSpec } from '../spec.js';
 import { readExtension, withExtension } from '../config.js';
+import type { Template } from '../template.js';
 import type { PaletteSpec } from '../palette.js';
 import type { W3CExportOptions } from '../export/w3c.js';
 
@@ -139,6 +141,61 @@ export interface StudioSession {
    * author declared, so it rides along.
    */
   export?: W3CExportOptions;
+  /** The palette's name. Only the stored session carries it: a file has its own. */
+  name?: string;
+}
+
+/**
+ * Why the engine cannot hold this session, or null when it can.
+ *
+ * Asked before a session replaces another, because a carried color keeps the
+ * step its config named: a new step count may not have that step, and a pin may
+ * land on it. Family names are left out. A rename is stored half typed, and
+ * refusing the session for it would cost the work it holds; the export is where
+ * a name is refused.
+ */
+export function sessionProblem(session: StudioSession): string | null {
+  try {
+    makeScale(session.steps); // toSpec would refuse it too, but only with a family to build
+    parsePaletteSpec({
+      families: session.families.map((f) => ({ ...toSpec(f, session.steps), name: 'x' })),
+      export: session.export,
+    });
+    return null;
+  } catch (err) {
+    const message = (err as Error).message;
+    return /\.colors\[\d+\]\.step: /.test(message)
+      ? `${message}\n  The studio edits one color per family. Change another color's step in the config file.`
+      : message;
+  }
+}
+
+/**
+ * A copy of the session with a template's policy written into every family, so
+ * a template the session cannot take leaves the session as it was.
+ */
+export function withTemplate(session: StudioSession, t: Template): StudioSession {
+  const families = session.families.map((family) => {
+    const f = { ...family };
+    if (t.lightness?.kind === 'ramp') {
+      f.lightMax = t.lightness.max;
+      f.lightMin = t.lightness.min;
+      f.gamma = t.lightness.gamma ?? 1;
+      f.sCurve = t.lightness.sCurve ?? 0;
+    }
+    if (t.chroma !== undefined && typeof t.chroma !== 'number' && t.chroma.kind === 'bump') {
+      f.chroma = t.chroma.peak;
+      f.tPeak = t.chroma.tPeak ?? f.tPeak;
+      f.chromaLight = t.chroma.light ?? f.chromaLight;
+      f.chromaDark = t.chroma.dark ?? f.chromaDark;
+      f.chromaAuto = false;
+    } else if (typeof t.chroma === 'number') {
+      f.chroma = t.chroma;
+      f.chromaAuto = false;
+    }
+    return f;
+  });
+  return { steps: t.steps ?? session.steps, families, export: t.export ?? session.export };
 }
 
 /** A studio session as a config file: a real PaletteSpec, plus authoring intent. */
@@ -280,7 +337,12 @@ export function loadSession(): StudioSession | null {
     if (!text) return null;
     const parsed: unknown = JSON.parse(text);
     if (!isSession(parsed)) return null;
-    return { steps: parsed.steps, families: parsed.families.map((f) => mkFamily(f)) };
+    return {
+      steps: parsed.steps,
+      families: parsed.families.map((f) => mkFamily(f)),
+      ...(parsed.export ? { export: parsed.export } : {}),
+      ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
+    };
   } catch {
     return null;
   }
