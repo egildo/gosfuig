@@ -134,6 +134,7 @@ function slider(
   const out = el('b', {}, [fmt(val)]);
   const input = el('input', {
     type: 'range',
+    'aria-label': label,
     min,
     max,
     step,
@@ -161,6 +162,7 @@ function inlineSlider(
   const out = el('b', {}, [fmt(val)]);
   const input = el('input', {
     type: 'range',
+    'aria-label': label,
     min,
     max,
     step,
@@ -391,6 +393,7 @@ function mount(): void {
   const stepsVal = el('span', { class: 'steps-val' }, [String(steps)]);
   const stepsInput = el('input', {
     type: 'range',
+    'aria-label': 'steps',
     min: 5,
     max: 16,
     step: 1,
@@ -421,7 +424,7 @@ function mount(): void {
   app.append(
     el('div', { class: 'summary' }, [
       el('span', { class: 'legend' }, [
-        'contract = darkest steps readable (WCAG AA ≥ 4.5) on the lightest — locks are never overridden to force a pass. Click any swatch strip to open its contrast grid.',
+        'contract = darkest steps readable (WCAG AA ≥ 4.5) on the lightest — locks are never overridden to force a pass. The ▦ button on a family opens its contrast grid.',
       ]),
     ]),
   );
@@ -485,9 +488,29 @@ function buildCard(fi: number): Card {
     },
   });
 
+  // The strip opens the grid too, but only a mouse can click it.
+  const toggleGrid = () => {
+    openGrid = openGrid === fi ? -1 : fi;
+    refreshAll();
+  };
+  const gridBtn = el(
+    'button',
+    {
+      class: 'btn icon',
+      'aria-label': 'toggle contrast grid',
+      title: 'contrast grid',
+      onclick: toggleGrid,
+    },
+    ['▦'],
+  );
   const curvesBtn = el(
     'button',
-    { class: 'btn icon', 'aria-label': 'toggle curves', title: 'curve controls' },
+    {
+      class: 'btn icon',
+      'aria-label': 'toggle curves',
+      'aria-expanded': 'false',
+      title: 'curve controls',
+    },
     ['⚙'],
   );
   const removeBtn = el(
@@ -505,6 +528,7 @@ function buildCard(fi: number): Card {
     nameInput,
     el('span', { class: 'spacer' }),
     badge,
+    gridBtn,
     curvesBtn,
     removeBtn,
   ]);
@@ -757,7 +781,10 @@ function buildCard(fi: number): Card {
     el('div', { class: 'curve-group' }, [el('span', { class: 'glab' }, ['hue']), tors.root]),
     el('div', { class: 'curve-group' }, [copyBtn]),
   ]);
-  curvesBtn.addEventListener('click', () => root.classList.toggle('open-curves'));
+  curvesBtn.addEventListener('click', () => {
+    const open = root.classList.toggle('open-curves');
+    curvesBtn.setAttribute('aria-expanded', String(open));
+  });
 
   const root = el('div', { class: 'fam' }, [head, controls, curves, strip, notesEl, gridHost]);
   root.dataset.mode = fam.mode;
@@ -810,10 +837,7 @@ function buildCard(fi: number): Card {
               (breaks.has(s.name) ? ' nonmono' : ''),
             style: `background:${s.hex};color:${ink}`,
             title: `${s.colorName ? s.colorName + ' · ' : ''}${s.alias ? '{' + s.alias + '} · ' : ''}${s.name} · ${s.hex} · L ${s.oklch.l.toFixed(2)} C ${s.oklch.c.toFixed(3)} H ${s.oklch.h.toFixed(0)}${asked}`,
-            onclick: () => {
-              openGrid = openGrid === fi ? -1 : fi;
-              refreshAll();
-            },
+            onclick: toggleGrid,
           },
           [
             el('span', { class: 'n' }, [
@@ -838,6 +862,8 @@ function buildCard(fi: number): Card {
     notesEl.className = 'fam-notes' + (noteText ? '' : ' empty');
 
     gridHost.replaceChildren(openGrid === fi ? gridFor(family, region) : el('span'));
+    // Set here because opening one family's grid closes another's.
+    gridBtn.setAttribute('aria-expanded', String(openGrid === fi));
   }
 
   sync();
