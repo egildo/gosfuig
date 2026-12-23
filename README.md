@@ -361,7 +361,7 @@ CLI flags override the config block, since a flag is the more specific instructi
 gosfuig <config> [options]
 ```
 
-Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located.
+Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. A usage error exits 2 and writes nothing: an unknown option, an option without its value, or more than one config.
 
 ```sh
 gosfuig palette.config.mjs -o tokens        # emit to ./tokens
