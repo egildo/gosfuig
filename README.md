@@ -382,31 +382,37 @@ One format, three producers and three consumers: the studio writes it, the CLI r
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own.
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. When that block is there, the studio restores the session from it and does not read `families`. So a family you edit by hand in such a file changes for the CLI but not in the studio, and the next save writes over the edit. Delete the `gosfuig.studio` block first.
 
 ```sh
 # studio → save config ↓ → palette.config.json
 gosfuig palette.config.json -o tokens --strict
 ```
 
-A config with no studio extension still loads into the studio; the state is reconstructed from the spec itself. That reconstruction is faithful in color but not always in authoring shape — a family pinned by a lone lock comes back as "from color", and a hue torsion authored on a seed family comes back centered rather than pivoted on the seed's step.
+A config with no studio extension still loads into the studio, which rebuilds its state from the spec. The ramps can then differ from the ones the CLI gives:
+
+- A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
+- The step count is palette-wide, so every family takes the first one's.
+- The sliders hold a `ramp` for lightness, a number or a `bump` for chroma, and a number, a `constant` or a `hueRamp` for hue. Any other curve is replaced by the studio's default.
 
 ## Studio
 
-An interactive browser front-end lives in `src/studio`.
+An interactive browser front-end lives in `src/studio`. It is not in the npm package, so run it from a clone:
 
 ```sh
 npm run dev          # dev server
 npm run studio:build # single-file HTML into dist-studio/
 ```
 
-Each family has a hue source — **from color** (a base-color picker drives the hue and, by default, the chroma) or **free hue** (a hue slider). A "from color" family also carries a **color name** and a **token alias**, so the brand fact and the token identifier are authored where you can see the ramp react. A per-family curves panel exposes lightness, chroma shape, and hue torsion, and the ▦ button opens the family's contrast grid; a palette-wide control sets the step count.
+Each family has a hue source — **from color** (a base-color picker drives the hue and, by default, the chroma) or **free hue** (a hue slider, with no pinned color). A "from color" family also carries a **color name** and a **token alias**, so the brand fact and the token identifier are authored where you can see the ramp react. A per-family curves panel exposes lightness, chroma shape, and hue torsion, and the ▦ button opens the family's contrast grid; a palette-wide control sets the step count, from 5 to 16.
 
-A sticky bar at the top holds everything you reach for repeatedly: the pass count, the **house style** picker, add family, save/load config, reset, and export tokens. It stays one row at every width and scrolls sideways rather than wrapping, because a sticky element that changes height makes the page jump.
+A sticky bar at the top holds everything you reach for repeatedly: the pass count, the **house style** picker, add family, save/load config, reset, and export tokens. The controls stay in one row at every width and scroll sideways rather than wrap, because a sticky element that changes height makes the page jump. A note under them says what a load, a save or a refused change did.
 
-Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. **Save** refuses a session with an unnamed family, since nothing could load the file, and a note says which one. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. The export panel opens on sRGB, and its toggle takes the place of the config's `colorSpace`, while the CLI writes OKLCH unless told otherwise. When the export is refused, the panel shows the reason and offers no copy or download.
 
-The studio edits one colour per family, and carries any others on the steps their config named. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
+**Save** refuses a session with an unnamed family, since nothing could load the file, and a note says which one. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+
+The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
 ## Development
 
@@ -414,11 +420,11 @@ The studio edits one colour per family, and carries any others on the steps thei
 npm run typecheck   # tsc, no emit
 npm test            # vitest
 npm run check       # typecheck + test + lint
+npm run format:check # prettier on the code, which CI runs too
 npm run build       # emit the library to dist/
 npm run demo        # run examples/run.ts -> out/
 ```
 
 ## License
 
-npm run format:check # prettier on the code, which CI runs too
 MIT
