@@ -131,4 +131,8 @@ describe('output formats', () => {
   it('toCss emits oklch(L% C H)', () => {
     expect(toCss({ l: 0.5, c: 0.1, h: 200 })).toBe('oklch(50% 0.1 200)');
   });
+
+  it('toCss leaves a chroma as it is past what a float can scale', () => {
+    expect(toCss({ l: 0.5, c: 0.1, h: 200 }, 400)).toBe('oklch(50% 0.1 200)');
+  });
 });

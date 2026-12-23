@@ -21,7 +21,7 @@
  */
 import type { Palette } from '../palette.js';
 import type { Swatch } from '../family.js';
-import { toRgb255 } from '../color/oklch.js';
+import { round, toRgb255 } from '../color/oklch.js';
 import { shapeEntries, assemble, slugify, referenceFor, type TokenShape } from './shape.js';
 
 export interface W3CExportOptions extends TokenShape {
@@ -142,11 +142,5 @@ function token(
     },
   };
 }
-
-const round = (x: number, p: number) => {
-  const f = 10 ** p;
-  // Past about 300 decimals the scale overflows, and there is nothing to round.
-  return Number.isFinite(x * f) ? Math.round(x * f) / f : x;
-};
 
 export type { TokenShape, SlugStyle } from './shape.js';

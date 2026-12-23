@@ -165,7 +165,9 @@ export function toCss(o: Oklch, precision = 4): string {
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const r255 = (x: number) => Math.round(clamp(x, 0, 1) * 255);
-const round = (x: number, p: number) => {
+/** Round to `p` decimals. */
+export const round = (x: number, p: number) => {
   const f = 10 ** p;
-  return Math.round(x * f) / f;
+  // Past about 300 decimals the scale overflows, and there is nothing to round.
+  return Number.isFinite(x * f) ? Math.round(x * f) / f : x;
 };
