@@ -989,6 +989,8 @@ function showTokens(): void {
 }
 function renderExport(): void {
   const json = tokensJson();
+  // What tokensJson could not make is a sentence, and not a file to hand on.
+  const refused = json.startsWith('//');
 
   const segHex = el(
     'button',
@@ -1044,8 +1046,8 @@ function renderExport(): void {
         el('span', { class: 'title' }, ['export — ', el('b', {}, ['tokens.json'])]),
         el('span', { class: 'spacer' }),
         fmtSeg,
-        copyBtn,
-        downloadBtn,
+        refused ? null : copyBtn,
+        refused ? null : downloadBtn,
       ]),
       pre,
     ]),
