@@ -305,6 +305,8 @@ and the family lists `clampedSteps` alongside `monotoneBreaks`, the steps where 
 
 The accessibility contract is: the **darkest K** steps, used as foreground text, must clear **WCAG AA (≥ 4.5)** on the **lightest K** steps, with `K = round(N/3)` (the familiar lightest-4 / darkest-4 at N=12). `checkContract` reports pass/fail, the worst pair, and every failing pair — it never mutates the palette. Locks are sacred: if a pinned brand color can't meet AA at its step, gosfuig tells you which pairs fail and by how much rather than "fixing" it.
 
+With the default curves the contract holds at 12 steps for every hue the tests try, one every 5°. It does not hold at every step count: of the counts up to 24, families of 8, 11, 14, 15, 17, 18 and 20 to 24 steps fail at some hue. Check the report when you change `steps`.
+
 ### Export
 
 ```ts
