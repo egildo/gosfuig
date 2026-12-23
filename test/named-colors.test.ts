@@ -185,6 +185,16 @@ describe('the ramp routes through its colours, in all three axes', () => {
     }
   });
 
+  it('routes a gray written with none like the same gray written with 0', () => {
+    // NaN chroma spread along the routed ramp: the family came out gray, and
+    // every component of it was written as null.
+    const hexes = (value: string) =>
+      resolveFamily({ name: 'b', hue: 259, colors: [{ value, step: '500' }] }).swatches.map(
+        (s) => s.hex,
+      );
+    expect(hexes('oklch(0.5 none 200)')).toEqual(hexes('oklch(0.5 0 200)'));
+  });
+
   it('returns to the base curve at the ends', () => {
     const fam = resolveFamily(spiky);
     const plain = resolveFamily({ name: 'blue', hue: 259 });

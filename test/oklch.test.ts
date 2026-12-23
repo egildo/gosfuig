@@ -43,6 +43,15 @@ describe('parse', () => {
     expect(o.h).toBeCloseTo(200, 1);
   });
 
+  it('reads the CSS keyword none as 0, in every component', () => {
+    expect(parse('oklch(0.5 none 200)')).toEqual({ l: 0.5, c: 0, h: 200 });
+    expect(parse('oklch(none 0.1 200)')).toEqual({ l: 0, c: 0.1, h: 200 });
+    expect(parse('oklch(0.5 0.1 none)')).toEqual({ l: 0.5, c: 0.1, h: 0 });
+    expect(parse('oklab(none 0.1 0.1)').l).toBe(0);
+    for (const c of ['oklch(none none none)', 'oklab(0.5 none 0.1)', 'oklab(0.5 0.1 none)'])
+      expect(Object.values(parse(c)).every(Number.isFinite)).toBe(true);
+  });
+
   it('passes an Oklch object through normalization', () => {
     expect(parse({ l: 0.5, c: 0.1, h: 120 })).toEqual({ l: 0.5, c: 0.1, h: 120 });
   });

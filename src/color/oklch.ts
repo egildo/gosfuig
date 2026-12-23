@@ -40,7 +40,8 @@ export function parse(input: string | Oklch): Oklch {
         `and a palette step is opaque. Give the color without alpha.`,
     );
   }
-  return normalize({ l: o.l, c: o.c, h: o.h ?? 0 });
+  // culori leaves a component written `none` undefined, and CSS reads it as 0.
+  return normalize({ l: o.l ?? 0, c: o.c ?? 0, h: o.h ?? 0 });
 }
 
 /**
