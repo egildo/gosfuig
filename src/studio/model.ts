@@ -70,6 +70,9 @@ export function mkFamily(over: Partial<FamilyState> = {}): FamilyState {
 
 export const DEFAULT_STEPS = 12;
 
+/** The palette's name until a config gives one. */
+export const DEFAULT_NAME = 'gosfuig studio';
+
 export function defaultFamilies(): FamilyState[] {
   return [
     mkFamily({ name: 'signal blue', seed: '#1d4ed8', seedStep: 8 }),
@@ -200,7 +203,7 @@ export function withTemplate(session: StudioSession, t: Template): StudioSession
 }
 
 /** A studio session as a config file: a real PaletteSpec, plus authoring intent. */
-export function toConfig(session: StudioSession, name = 'gosfuig studio'): PaletteSpec {
+export function toConfig(session: StudioSession, name = DEFAULT_NAME): PaletteSpec {
   const spec: PaletteSpec = {
     name,
     families: session.families.map((f) => toSpec(f, session.steps)),

@@ -42,6 +42,7 @@ import {
   defaultFamilies,
   newFamilyName,
   DEFAULT_STEPS,
+  DEFAULT_NAME,
   toSpec as familyToSpec,
   toConfig,
   fromConfig,
@@ -63,7 +64,7 @@ const restored = storedProblem ? null : stored;
 let steps = restored?.steps ?? DEFAULT_STEPS; // palette-wide step count
 let openGrid = -1; // index of the family whose contrast grid is expanded (-1 = none)
 let exportFmt: 'srgb' | 'oklch' = 'srgb';
-let paletteName = restored?.name ?? 'gosfuig studio';
+let paletteName = restored?.name ?? DEFAULT_NAME;
 /** Token shape from an imported config. No UI yet; carried so it survives. */
 let exportShape: W3CExportOptions | undefined = restored?.export;
 
@@ -222,6 +223,12 @@ const templateInput = el('input', {
 
 function saveConfig(): void {
   const text = stringifyConfig(toConfig(currentSession(), paletteName));
+  try {
+    parseConfig(text); // a family left without a name makes a file that nothing loads
+  } catch (err) {
+    note(err instanceof Error ? err.message : String(err), 'bad');
+    return;
+  }
   if (lastConfigUrl) URL.revokeObjectURL(lastConfigUrl);
   lastConfigUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = el('a', { href: lastConfigUrl, download: 'palette.config.json' }) as HTMLAnchorElement;
@@ -237,7 +244,7 @@ async function loadConfigFile(file: File): Promise<void> {
     const spec = parseConfig(await file.text(), file.name);
     const session = fromConfig(spec);
     if (!accepts(session)) return;
-    paletteName = spec.name ?? paletteName;
+    paletteName = spec.name ?? DEFAULT_NAME; // not the last palette's
     adoptSession(session);
     note(`loaded ${file.name} — ${session.families.length} families, ${session.steps} steps`);
   } catch (err) {
@@ -337,7 +344,7 @@ function applyTemplateToState(t: Template): boolean {
 }
 
 function resetSession(): void {
-  paletteName = 'gosfuig studio';
+  paletteName = DEFAULT_NAME;
   adoptSession({ steps: DEFAULT_STEPS, families: defaultFamilies(), export: undefined });
   note('reset to the default palette');
 }

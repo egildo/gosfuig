@@ -401,7 +401,7 @@ Each family has a hue source — **from color** (a base-color picker drives the 
 
 A sticky bar at the top holds everything you reach for repeatedly: the pass count, the **house style** picker, add family, save/load config, reset, and export tokens. It stays one row at every width and scrolls sideways rather than wrapping, because a sticky element that changes height makes the page jump.
 
-Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. **Save** refuses a session with an unnamed family, since nothing could load the file, and a note says which one. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
 
 The studio edits one colour per family, and carries any others on the steps their config named. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
