@@ -73,8 +73,26 @@ describe('sessionProblem', () => {
   it('locates a carried color whose step the new count does not have', () => {
     const problem = sessionProblem({ ...twoColors(), steps: 16 });
     expect(problem).toContain('families[0].colors[1].step: not a step of this 16-step scale');
-    // The studio has no control for that color, so it says where one is.
-    expect(problem).toContain('config file');
+    // The studio has no control for that color, so it says where one is, and
+    // first: the note shows three lines, and the list of steps can fill them.
+    expect(problem!.split('\n')[0]).toContain('config file');
+  });
+
+  it('locates that color in a loaded file too, when the color to pin names no step', () => {
+    const problem = sessionProblem(
+      fromConfig({
+        families: [
+          { name: 'green', hue: 150 },
+          {
+            name: 'blue',
+            hue: 259,
+            steps: 9,
+            colors: [{ value: '#1d4ed8' }, { value: '#172554', step: '850' }],
+          },
+        ],
+      }),
+    );
+    expect(problem).toContain('families[1].colors[1].step: not a step of this 12-step scale');
   });
 
   it('locates a pin moved onto the step of a carried color', () => {

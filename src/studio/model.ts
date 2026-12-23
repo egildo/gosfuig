@@ -164,8 +164,9 @@ export function sessionProblem(session: StudioSession): string | null {
     return null;
   } catch (err) {
     const message = (err as Error).message;
+    // What to do comes first, since the note is three lines high.
     return /\.colors\[\d+\]\.step: /.test(message)
-      ? `${message}\n  The studio edits one color per family. Change another color's step in the config file.`
+      ? `The studio edits one color per family. Change another color's step in the config file.\n${message}`
       : message;
   }
 }
@@ -302,9 +303,7 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
     // not have keeps the default pin.
     const idx =
       first!.step === undefined
-        ? resolveFamily({ ...fs, steps }).swatches.findIndex(
-            (s) => s.locked && s.hex === state.seed,
-          )
+        ? placedIndex(fs, declared, steps)
         : stepKeyIndex(first!.step, scale);
     if (idx !== null && idx >= 0) state.seedStep = idx;
     // The studio edits one color per family. Anything else the config declared
@@ -315,6 +314,24 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
   }
 
   return state;
+}
+
+/**
+ * Where the engine puts the first color on a scale of `steps`, or -1.
+ *
+ * Only that color is given a name here, to tell it from another of the same
+ * hex. A color whose step the scale does not have is left out, since the engine
+ * would throw on it: `sessionProblem` is what refuses it, and says where it is.
+ */
+function placedIndex(fs: FamilySpec, [first, ...rest]: NamedColor[], steps: number): number {
+  const scale = makeScale(steps);
+  const others = rest.filter((c) => c.step === undefined || stepKeyIndex(c.step, scale) !== null);
+  const colors = [
+    { value: first!.value, name: 'first' },
+    ...others.map(({ value, step }) => ({ value, step })),
+  ];
+  const { swatches } = resolveFamily({ ...fs, steps, colors, locks: undefined });
+  return swatches.findIndex((s) => s.colorName !== undefined);
 }
 
 // ---- session persistence ----

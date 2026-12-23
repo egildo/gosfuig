@@ -8,7 +8,7 @@
  * curve's, visible as a bright step and a hue that snapped away and back.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveFamily, seedFamily, hueDelta } from '../src/family.js';
+import { resolveFamily, seedFamily, hueDelta, type FamilySpec } from '../src/family.js';
 import { parse, toHex, gamutClamp, isInGamut } from '../src/color/oklch.js';
 import { stringifyConfig, parseConfig } from '../src/config.js';
 import { validateFamilySpec } from '../src/spec.js';
@@ -384,6 +384,23 @@ describe('named colours survive the studio', () => {
     });
     const on9 = resolveFamily({ ...navy, steps: 9 }).swatches.find((s) => s.locked)!;
     expect(mixed.families[1]!.seedStep).toBe(on9.index);
+  });
+
+  it('pins that colour on its own step when another colour has the same hex', () => {
+    // Found by hex alone, the pin landed on 100, which the second colour holds,
+    // and the studio refused a file the CLI resolves.
+    const family = {
+      name: 'b',
+      hue: 259,
+      colors: [{ value: '#1d4ed8' }, { name: 'Twin', value: '#1d4ed8', step: '100' }],
+    };
+    const session = fromConfig(parseConfig(stringifyConfig({ families: [family] })));
+    const locked = (spec: FamilySpec) =>
+      resolveFamily(spec)
+        .swatches.filter((s) => s.locked)
+        .map((s) => s.name);
+    expect(locked(family)).toEqual(['100', '600']);
+    expect(locked(toSpec(session.families[0]!, session.steps))).toEqual(['100', '600']);
   });
 
   it('still reads the terse lock form', () => {
