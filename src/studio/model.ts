@@ -13,7 +13,7 @@
  */
 import { seedFamily, type FamilySpec, type NamedColor } from '../family.js';
 import { type CurveSpec, isCurveSpec } from '../curves.js';
-import { makeScale } from '../naming.js';
+import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
 import { readExtension, withExtension } from '../config.js';
 import type { PaletteSpec } from '../palette.js';
@@ -229,15 +229,14 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
 
   if (declared.length > 0) {
     const [first, ...rest] = declared;
-    const key = String(first!.step ?? '');
-    const idx = scale.names.includes(key) ? scale.indexOf(key) : Number(key);
+    const idx = stepKeyIndex(first!.step, scale);
     state.mode = 'seed';
     state.seed = toHex(parse(first!.value));
     if (first!.name !== undefined) state.seedName = first!.name;
     if (first!.alias !== undefined) state.seedAlias = first!.alias;
     // No step, or an unusable one: let the engine place it by lightness, which
     // is what `seedStep` on a fresh family already means.
-    if (Number.isInteger(idx) && idx >= 0 && idx < scale.count) state.seedStep = idx;
+    if (idx !== null) state.seedStep = idx;
     // The studio edits one color per family. Anything else the config declared
     // is carried verbatim so re-exporting does not silently drop it.
     if (rest.length > 0) state.carriedColors = rest;

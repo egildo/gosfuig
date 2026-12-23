@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeScale, STEP_NAMES, STEP_COUNT } from '../src/naming.js';
+import { makeScale, stepKeyIndex, STEP_NAMES, STEP_COUNT } from '../src/naming.js';
 import { validateFamilySpec } from '../src/spec.js';
 import { resolveFamily, seedFamily } from '../src/family.js';
 import { checkContract, contractRegion } from '../src/validate.js';
@@ -49,6 +49,29 @@ describe('makeScale', () => {
   it('rejects nonsensical counts', () => {
     expect(() => makeScale(1)).toThrow(/>= 2/);
     expect(() => makeScale(2.5)).toThrow(/integer/);
+  });
+});
+
+describe('stepKeyIndex', () => {
+  it('reads a string as a name first, then as plain digits, and a number as an index', () => {
+    const s = makeScale(12);
+    expect(stepKeyIndex('500', s)).toBe(6);
+    expect(stepKeyIndex('7', s)).toBe(7);
+    expect(stepKeyIndex('05', s)).toBe(5);
+    expect(stepKeyIndex(7, s)).toBe(7);
+  });
+
+  it('gives null for anything else, rather than what Number() makes of it', () => {
+    const s = makeScale(12);
+    for (const key of ['', ' ', '0x5', '1e1', '12', 500, 12, -1, 2.5, NaN, null, [], ['5']])
+      expect(stepKeyIndex(key, s)).toBeNull();
+  });
+
+  it('keeps 50 and "50" apart on a scale long enough to have both', () => {
+    const s = makeScale(91);
+    expect(stepKeyIndex('50', s)).toBe(0);
+    expect(stepKeyIndex(50, s)).toBe(50);
+    expect(s.names[50]).toBe('550');
   });
 });
 

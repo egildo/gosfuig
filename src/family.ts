@@ -24,7 +24,7 @@ import {
   defaultChroma,
   bumpPeakFor,
 } from './curves.js';
-import { STEP_COUNT, makeScale, type Scale, type StepName } from './naming.js';
+import { STEP_COUNT, makeScale, stepKeyIndex, type Scale, type StepName } from './naming.js';
 import {
   parse,
   gamutClamp,
@@ -88,13 +88,9 @@ function placeColors(spec: FamilySpec, scale: Scale, baseL: number[]): Map<numbe
   const resolved = declared.map((color) => {
     const oklch = parse(color.value);
     if (color.step === undefined) return { color, oklch, index: -1 };
-    // Step keys are names ("700") or raw indices (7). Names and the index range
-    // never overlap, so prefer a name match, else treat the key as an index.
-    const key = color.step;
-    const index =
-      typeof key === 'string' && scale.names.includes(key)
-        ? scale.indexOf(key)
-        : scale.indexOf(typeof key === 'string' ? Number(key) : key);
+    // Step keys are names ("700") or raw indices (7). A validated spec holds no
+    // other, so indexOf is only there to throw on input that skipped validation.
+    const index = stepKeyIndex(color.step, scale) ?? scale.indexOf(color.step);
     taken.add(index);
     return { color, oklch, index };
   });
@@ -183,7 +179,8 @@ export interface NamedColor {
   /** Any opaque CSS color, or OKLCH. */
   value: string | Oklch;
   /**
-   * Step name ("700") or 0-based index. Omitted = best lightness fit.
+   * Step name ("700") or 0-based index (8). A number is always an index, so a
+   * name must be a string. Omitted = best lightness fit.
    *
    * `string & {}` keeps autocomplete on the canonical names while still
    * accepting the generated names of a non-default step count.

@@ -96,6 +96,8 @@ A branding book says "our blue is `#1d4ed8`". It does not say "our blue is step 
 
 **Several per family is the normal case.** Brands routinely own a bright blue _and_ a deep navy; they become waypoints on one ramp rather than two unrelated families.
 
+**`step` is a name or an index.** A name is a string (`"500"`), and a number is always a 0-based index (`6`), so the number `500` is refused.
+
 **Omit `step` and the engine places the colour** where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
 
 The path is routed in **all three axes**. This matters more than it sounds: routing only lightness — which is what gosfuig did until now — leaves a pinned colour as a _spike_. Its neighbours keep the curve's chroma and hue while it jumps to its own:
