@@ -364,6 +364,28 @@ describe('named colours survive the studio', () => {
     expect(back.swatches.filter((s) => s.locked)).toHaveLength(2);
   });
 
+  it('pins a colour that names no step where the engine puts it', () => {
+    for (const steps of [undefined, 9]) {
+      for (const value of ['#0f7b4a', '#172554', '#dbeafe', '#808080']) {
+        const spec = { families: [{ name: 'b', hue: 150, steps, colors: [{ value }] }] };
+        const cli = resolveFamily(spec.families[0]!).swatches.find((s) => s.locked)!;
+        const session = fromConfig(parseConfig(stringifyConfig(spec)));
+        expect(session.families[0]!.seedStep, `${value} on ${steps ?? 12}`).toBe(cli.index);
+      }
+    }
+    // The studio has one step count, the first family's, so that is the scale
+    // the pin belongs to.
+    const navy = { name: 'b', hue: 259, colors: [{ value: '#172554' }] };
+    const mixed = fromConfig({
+      families: [
+        { name: 'a', hue: 1, steps: 9 },
+        { ...navy, steps: 16 },
+      ],
+    });
+    const on9 = resolveFamily({ ...navy, steps: 9 }).swatches.find((s) => s.locked)!;
+    expect(mixed.families[1]!.seedStep).toBe(on9.index);
+  });
+
   it('still reads the terse lock form', () => {
     const spec = { families: [{ name: 'b', hue: 259, locks: { '700': '#1d4ed8' } }] };
     const state = fromConfig(parseConfig(stringifyConfig(spec))).families[0]!;

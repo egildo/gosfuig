@@ -11,7 +11,7 @@
  * definition. They ride along under `$extensions["gosfuig.studio"]`, which the
  * CLI reads past without caring — so one file serves both, losslessly.
  */
-import { seedFamily, type FamilySpec, type NamedColor } from '../family.js';
+import { resolveFamily, seedFamily, type FamilySpec, type NamedColor } from '../family.js';
 import { type CurveSpec, isCurveSpec } from '../curves.js';
 import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
@@ -236,14 +236,20 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
 
   if (declared.length > 0) {
     const [first, ...rest] = declared;
-    const idx = stepKeyIndex(first!.step, scale);
     state.mode = 'seed';
     state.seed = toHex(parse(first!.value));
     if (first!.name !== undefined) state.seedName = first!.name;
     if (first!.alias !== undefined) state.seedAlias = first!.alias;
-    // No step, or an unusable one: let the engine place it by lightness, which
-    // is what `seedStep` on a fresh family already means.
-    if (idx !== null) state.seedStep = idx;
+    // With no step the engine places the color by lightness, so the pin goes
+    // where it puts it on the studio's scale. A step this family's scale does
+    // not have keeps the default pin.
+    const idx =
+      first!.step === undefined
+        ? resolveFamily({ ...fs, steps }).swatches.findIndex(
+            (s) => s.locked && s.hex === state.seed,
+          )
+        : stepKeyIndex(first!.step, scale);
+    if (idx !== null && idx >= 0) state.seedStep = idx;
     // The studio edits one color per family. Anything else the config declared
     // is carried verbatim so re-exporting does not silently drop it.
     if (rest.length > 0) state.carriedColors = rest;
