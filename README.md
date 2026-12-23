@@ -100,10 +100,10 @@ A branding book says "our blue is `#1d4ed8`". It does not say "our blue is step 
 
 **Omit `step` and the engine places the colour** where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
 
-The path is routed in **all three axes**. This matters more than it sounds: routing only lightness — which is what gosfuig did until now — leaves a pinned colour as a _spike_. Its neighbours keep the curve's chroma and hue while it jumps to its own:
+The path is routed in **all three axes**. This matters more than it sounds: routing only lightness would leave a pinned colour as a _spike_. Its neighbours would keep the curve's chroma and hue while it jumps to its own. This is a family at hue 259 with `#1d4ed8` pinned at 700, both ways:
 
 ```
-                     before                    after
+             lightness only               all three axes
 step    C      H                  C      H
  500  0.138  259                0.206  263
  600  0.138  259                0.224  264
@@ -112,20 +112,22 @@ step    C      H                  C      H
  900  0.061  259                0.094  261
 ```
 
-Chroma towered at the pinned step and dropped off a cliff; with two colours of different hues the hue snapped away and back across a single step. Now the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
+With lightness only, chroma towers at the pinned step and drops off a cliff; with two colours of different hues, the hue would snap away and back across a single step. Routed in all three, the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
 
-One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped than before — the demo blue went from 1 clamped step to 7. The realized ramp is smoother and more colourful than it was; the engine simply now asks for more than sRGB can give in the light half. This is the strongest argument yet for expressing chroma relative to the per-hue cusp.
+One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped — 7 in this family, where routing lightness alone would clamp 1. The realized ramp is smoother and more colourful; the engine simply asks for more than sRGB can give in the light half.
 
 #### When colours disagree
 
 Routing hits every named colour exactly, so a conflict never shows up as a missed colour — it shows up as a **distorted ramp**. A colour pinned where its lightness doesn't belong drags the whole curve, and every other step pays for it. Each swatch records how far it pulled:
 
 ```
-  dragged: FAIL — worst 700 on 200 = 2.20 WCAG; 8 pair(s) below AA
-    ↳ "Signal Blue" (800) pulls the ramp lightness by +0.312 — it may belong on another step
-  wrong hue: FAIL — worst 700 on 200 = 4.10 WCAG
-    ↳ "House Teal" (700) pulls the ramp lightness by +0.051 and hue by -55° — it may belong on another step
+  dragged: FAIL — worst 700 on 200 = 2.20 WCAG (APCA 35); 8 pair(s) below AA: 700/25=2.98, …
+    ↳ …; "Signal Blue" (800) pulls the ramp lightness by +0.312 — it may belong on another step
+  wrong hue: FAIL — worst 700 on 200 = 4.10 WCAG (APCA 49); 1 pair(s) below AA: 700/200=4.10
+    ↳ …; "House Teal" (700) pulls the ramp lightness by +0.051 and hue by -55° — it may belong on another step
 ```
+
+Both families have hue 259. The first pins `#3b82f6` at 800, the second `#0d5c63` at 700, and `…` marks text left out here.
 
 Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
 
@@ -220,7 +222,7 @@ So a new brand is a short file — house style, plus the colours you own:
 
 ```
 gosfuig: invalid palette spec (1 problem)
-  families[0].colors[0].step: not a step of this 16-step scale (names: 50, 100, 150, …)
+  families[0].colors[0].step: not a step of this 16-step scale (names: 50, 100, 150, 250, …, 950; or an index 0..15)
 ```
 
 A colour that leaves placement to the engine has no such problem, which is a good reason to omit `step` when you want a config that travels across house styles.
@@ -250,9 +252,9 @@ All twelve pass the contract, all twelve ramps stay monotone, and every brand co
 
 **A deliberately placed colour costs its curve, and the report says so.** Because the steps are chosen rather than fitted, several colours sit well away from where their lightness curve would have put them — La Maddalena Blue pulls its ramp by 0.271. That is an authoring decision, not a defect: the ramps stay monotone and pass. The strain report exists so the cost is visible rather than silent.
 
-**"Chroma clamped" does not mean "bad ramp".** Yellow and lime clamp at most steps, because those hues hold roughly 0.098 where purple holds 0.238 — a factor of 2.4, measured at the lightness the chroma bump peaks at. The delivered ramps ride the gamut ceiling smoothly and look right; what is wrong is the _request_, which asks for a chroma that hue never had. No per-family constant fixes it, because the routing residual is linear in step index and knows nothing about the gamut. This is the clearest argument for expressing chroma as a fraction of the cusp rather than an absolute.
+**"Chroma clamped" does not mean "bad ramp".** Yellow and lime clamp at most steps, because those hues hold roughly 0.098 and 0.108 where purple holds 0.238, measured at L 0.473, the lightness at which the template's chroma bump peaks. The delivered ramps ride the gamut ceiling smoothly and look right; what is wrong is the _request_, which asks for a chroma that hue never had. No per-family constant fixes it, because the routing residual is linear in step index and knows nothing about the gamut. This is the clearest argument for expressing chroma as a fraction of the cusp rather than an absolute.
 
-> Because every family here states its own curves, `applyTemplate` finds no gaps to fill and `sardegna.template.json` contributes only its `export` block. That is the studio/CLI asymmetry above, landing in practice.
+> Because every family here states its own curves, and the template's 12 steps are the default anyway, `sardegna.template.json` contributes only its `export` block. That is the studio/CLI asymmetry above, landing in practice.
 
 ### Seed-driven families
 
@@ -278,9 +280,7 @@ The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick
 
 ### Fidelity: what the engine could not deliver
 
-sRGB does not hold the same chroma at every hue. Magenta reaches C 0.322, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine used to reduce it and hand back the result as though it were what you requested.
-
-Now every swatch keeps both:
+sRGB does not hold the same chroma at every hue. Magenta reaches C 0.322, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine reduces it, and every swatch keeps both the request and the result:
 
 ```ts
 s.oklch; // what you got — displayable
@@ -289,12 +289,11 @@ s.clamped; // true when chroma had to be reduced
 chromaLoss(s); // how much
 ```
 
-and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
+and the family lists `clampedSteps` alongside `monotoneBreaks`, the steps where lightness stops decreasing. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
 
 ```
-cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
-  ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078
-    (sRGB cannot hold this chroma at this hue)
+  cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
+    ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078 (sRGB cannot hold this chroma at this hue)
 ```
 
 `summarizeNotes` ranks by `MINOR_CHROMA_LOSS` (0.01) so a float-level difference doesn't read like a real one; the underlying data is exact regardless.
@@ -345,8 +344,7 @@ What the tokens are **called** and how they **nest** is separate from what they 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
 
 ```
-gosfuig: token name collision — "signal blue.25" and "Signal-Blue.25" both emit as
-"signal-blue-25". Rename one, or use a different slug style.
+gosfuig: token name collision — "signal blue.25" and "Signal-Blue.25" both emit as "signal-blue-25". Rename one, or use a different slug style.
 ```
 
 Two families with the same name are refused too, and under `flatten` the joined key is what must be unique.
