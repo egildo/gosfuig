@@ -79,6 +79,13 @@ export function defaultFamilies(): FamilyState[] {
   ];
 }
 
+/** A name for a new family that no other holds: the export refuses two of one name. */
+export function newFamilyName(families: FamilyState[]): string {
+  let n = families.length + 1;
+  while (families.some((f) => f.name === `family ${n}`)) n++;
+  return `family ${n}`;
+}
+
 // ---- studio state -> library spec ----
 
 export function lightnessOf(f: FamilyState): CurveSpec {

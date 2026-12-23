@@ -128,8 +128,9 @@ export function resolveShape(shape: TokenShape = {}): Required<Omit<TokenShape, 
 
 /**
  * Turn (group, step) pairs into their emitted paths, applying renames, slugs
- * and the prefix. Throws when two distinct inputs land on the same path, since
- * silently dropping one is the worst possible outcome for a token file.
+ * and the prefix. Throws when two inputs land on the same path, or on the same
+ * joined key under `flatten`, since silently dropping one is the worst possible
+ * outcome for a token file.
  */
 export function shapeEntries<T>(inputs: ShapeInput<T>[], shape: TokenShape = {}): ShapedEntry<T>[] {
   const s = resolveShape(shape);
@@ -141,13 +142,16 @@ export function shapeEntries<T>(inputs: ShapeInput<T>[], shape: TokenShape = {})
     const st = slugify(s.steps[step] ?? step, s.slug, s.separator);
     const path = [...s.prefix, g, st];
 
-    const key = path.join('\0');
+    const key = s.flatten ? path.join(s.separator) : path.join('\0');
     const source = `${group}.${step}`;
     const clash = seen.get(key);
-    if (clash !== undefined && clash !== source) {
+    if (clash !== undefined) {
+      // A family never repeats a step, so an equal source is a second family.
       throw new Error(
-        `gosfuig: token name collision — "${clash}" and "${source}" both emit as ` +
-          `"${path.join(s.separator)}". Rename one, or use a different slug style.`,
+        clash === source
+          ? `gosfuig: token name collision — two families are both named "${group}". Rename one.`
+          : `gosfuig: token name collision — "${clash}" and "${source}" both emit as ` +
+              `"${path.join(s.separator)}". Rename one, or use a different slug style.`,
       );
     }
     seen.set(key, source);

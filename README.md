@@ -349,6 +349,8 @@ gosfuig: token name collision — "signal blue.25" and "Signal-Blue.25" both emi
 "signal-blue-25". Rename one, or use a different slug style.
 ```
 
+Two families with the same name are refused too, and under `flatten` the joined key is what must be unique.
+
 CLI flags override the config block, since a flag is the more specific instruction — so `--srgb` wins over `"colorSpace": "oklch"`.
 
 `renderDashboard(palette)` returns a self-contained HTML page with each family's swatch strip and full pairwise contrast grid.

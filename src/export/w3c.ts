@@ -99,7 +99,7 @@ export function toW3CTokens(
         );
       }
       const clash = claimed.get(key);
-      if (clash !== undefined && clash !== source) {
+      if (clash !== undefined) {
         throw new Error(
           `gosfuig: two colors both emit the alias "${key}" — ${clash} and ${source}. ` +
             `An alias must point at one color.`,

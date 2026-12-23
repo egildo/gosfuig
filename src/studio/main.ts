@@ -40,6 +40,7 @@ import {
   type Mode,
   mkFamily,
   defaultFamilies,
+  newFamilyName,
   DEFAULT_STEPS,
   toSpec as familyToSpec,
   toConfig,
@@ -873,7 +874,7 @@ function gridFor(family: Family, region: { light: number[]; dark: number[] }): H
 function addFamily(): void {
   families.push(
     mkFamily({
-      name: `family ${families.length + 1}`,
+      name: newFamilyName(families),
       seed: '#3b82f6',
       seedStep: Math.min(6, steps - 1),
     }),

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { slugify, shapeEntries, resolveShape } from '../src/export/shape.js';
@@ -103,12 +103,39 @@ describe('shapeEntries', () => {
     ).toThrow(/collision/);
   });
 
+  it('refuses two groups of one name, and says that is the problem', () => {
+    // The source names are equal too, which used to read as the same token twice.
+    expect(() =>
+      shapeEntries([
+        { group: 'blue', step: '500', value: 1 },
+        { group: 'blue', step: '500', value: 2 },
+      ]),
+    ).toThrow(/two families are both named "blue"/);
+  });
+
+  it('compares the joined key when flattening, since that is what is written', () => {
+    const inputs = [
+      { group: 'blue', step: '100', value: 1 },
+      { group: 'blue soft', step: '50', value: 2 },
+    ];
+    const steps = { '100': 'soft 50' };
+    expect(() => shapeEntries(inputs, { flatten: true, steps })).toThrow(
+      /"blue\.100" and "blue soft\.50" both emit as "blue-soft-50"/,
+    );
+    // Nested, the two are blue.soft-50 and blue-soft.50.
+    expect(shapeEntries(inputs, { steps })).toHaveLength(2);
+  });
+
   it('does not report a collision for a family repeating its own steps', () => {
     expect(() => shapeEntries(inputs)).not.toThrow();
   });
 });
 
 describe('toW3CTokens shaping', () => {
+  it('refuses two families of one name rather than writing one over the other', () => {
+    expect(() => toW3CTokens(palette('blue', 'blue'))).toThrow(/both named "blue"/);
+  });
+
   it('kebab-cases family names by default — the studio bug, fixed', () => {
     const out = toW3CTokens(palette('signal blue'));
     expect(Object.keys(out)).toEqual(['signal-blue']);
@@ -242,5 +269,19 @@ describe('the CLI applies the config export block', () => {
     const io = captureIO();
     expect(await runCli([cfg, '-o', join(dir, 'out'), '--no-dashboard'], io)).toBe(1);
     expect(io.err.join('\n')).toMatch(/collision/);
+  });
+
+  it('exits 1 and writes nothing when two families share a name', async () => {
+    const cfg = write({
+      families: [
+        { name: 'blue', hue: 259, steps: 2 },
+        { name: 'blue', hue: 20, steps: 3 },
+      ],
+    });
+    const io = captureIO();
+    const out = join(dir, 'out');
+    expect(await runCli([cfg, '-o', out, '--no-dashboard'], io)).toBe(1);
+    expect(io.err.join('\n')).toMatch(/both named "blue"/);
+    expect(existsSync(out)).toBe(false);
   });
 });
