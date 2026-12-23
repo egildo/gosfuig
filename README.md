@@ -195,7 +195,7 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 }
 ```
 
-The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state; the first family that states a lightness gives the curve and the step count. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state. The curve and the step count come from one family: the first that states a lightness, or the first of all when none does. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -412,17 +412,17 @@ Config save/load uses the same `palette.config.json` the CLI takes, so a session
 
 **Save** refuses a session with an unnamed family, since nothing could load the file, and a note says which one. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
 
-The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
+The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file, and delete [the studio's block](#the-config-file) from it if there is one. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
 ## Development
 
 ```sh
-npm run typecheck   # tsc, no emit
-npm test            # vitest
-npm run check       # typecheck + test + lint
-npm run format:check # prettier on the code, which CI runs too
-npm run build       # emit the library to dist/
-npm run demo        # run examples/run.ts -> out/
+npm run typecheck     # tsc, no emit
+npm test              # vitest
+npm run check         # typecheck + test + lint
+npm run format:check  # prettier on the code, which CI runs too
+npm run build         # emit the library to dist/
+npm run demo          # run examples/run.ts -> out/
 ```
 
 ## License
