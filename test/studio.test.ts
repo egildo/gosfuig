@@ -13,6 +13,7 @@ import {
   fromConfig,
   saveSession,
   loadSession,
+  savedConfig,
   sessionProblem,
   withTemplate,
   type StudioSession,
@@ -121,6 +122,31 @@ describe('sessionProblem', () => {
       if (sessionProblem(session) === null) expect(load()).toEqual(session);
       else expect(load).toThrow(/invalid palette spec/);
     }
+  });
+});
+
+describe('savedConfig', () => {
+  const named = (...names: string[]): StudioSession => ({
+    steps: 12,
+    families: names.map((name) => mkFamily({ name })),
+  });
+
+  it('gives the text of a file that loads as the same session', () => {
+    const session = named('blue', 'green');
+    const spec = parseConfig(savedConfig(session, 'acme'));
+    expect(spec.name).toBe('acme');
+    expect(fromConfig(spec)).toEqual(session);
+  });
+
+  it('refuses names the command line would refuse the file for', () => {
+    expect(() => savedConfig(named('blue', ''))).toThrow('families[1].name');
+    expect(() => savedConfig(named('blue', 'blue'))).toThrow('two families are both named "blue"');
+    expect(() => savedConfig(named('signal blue', 'Signal-Blue'))).toThrow('both emit as');
+  });
+
+  it('asks with the export block the file carries, as the command line does', () => {
+    const session = { ...named('signal blue', 'Signal-Blue'), export: { slug: 'none' as const } };
+    expect(fromConfig(parseConfig(savedConfig(session)))).toEqual(session);
   });
 });
 

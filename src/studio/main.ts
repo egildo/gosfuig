@@ -25,7 +25,7 @@ import {
 } from '../validate.js';
 import { toW3CTokens } from '../export/w3c.js';
 import { parse, toHex } from '../color/oklch.js';
-import { stringifyConfig, parseConfig } from '../config.js';
+import { parseConfig } from '../config.js';
 import {
   BUILTIN_TEMPLATES,
   findTemplate,
@@ -48,6 +48,7 @@ import {
   fromConfig,
   saveSession,
   loadSession,
+  savedConfig,
   sessionProblem,
   withTemplate,
   type StudioSession,
@@ -222,9 +223,9 @@ const templateInput = el('input', {
 }) as HTMLInputElement;
 
 function saveConfig(): void {
-  const text = stringifyConfig(toConfig(currentSession(), paletteName));
+  let text: string;
   try {
-    parseConfig(text); // a family left without a name makes a file that nothing loads
+    text = savedConfig(currentSession(), paletteName);
   } catch (err) {
     note(err instanceof Error ? err.message : String(err), 'bad');
     return;

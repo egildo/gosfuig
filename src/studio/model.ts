@@ -16,10 +16,10 @@ import { type CurveSpec, isCurveSpec } from '../curves.js';
 import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
 import { parsePaletteSpec } from '../spec.js';
-import { readExtension, withExtension } from '../config.js';
+import { parseConfig, readExtension, stringifyConfig, withExtension } from '../config.js';
 import type { Template } from '../template.js';
-import type { PaletteSpec } from '../palette.js';
-import type { W3CExportOptions } from '../export/w3c.js';
+import { resolvePalette, type PaletteSpec } from '../palette.js';
+import { toW3CTokens, type W3CExportOptions } from '../export/w3c.js';
 
 export type Mode = 'seed' | 'free';
 
@@ -154,8 +154,8 @@ export interface StudioSession {
  * Asked before a session replaces another, because a carried color keeps the
  * step its config named: a new step count may not have that step, and a pin may
  * land on it. Family names are left out. A rename is stored half typed, and
- * refusing the session for it would cost the work it holds; the export is where
- * a name is refused.
+ * refusing the session for it would cost the work it holds; the save and the
+ * export are where a name is refused.
  */
 export function sessionProblem(session: StudioSession): string | null {
   try {
@@ -210,6 +210,17 @@ export function toConfig(session: StudioSession, name = DEFAULT_NAME): PaletteSp
   };
   if (session.export) spec.export = session.export;
   return withExtension(spec, STUDIO_OWNER, session);
+}
+
+/**
+ * The text of the file a save writes. Throws, in the engine's words, when the
+ * command line would refuse that file, since the note after a save says to run it.
+ */
+export function savedConfig(session: StudioSession, name?: string): string {
+  const text = stringifyConfig(toConfig(session, name));
+  const spec = parseConfig(text);
+  toW3CTokens(resolvePalette(spec), spec.export); // the export is what refuses two names that meet
+  return text;
 }
 
 /**

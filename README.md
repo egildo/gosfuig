@@ -412,7 +412,7 @@ A sticky bar at the top holds everything you reach for repeatedly: the pass coun
 
 Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. The export panel opens on sRGB, and its toggle takes the place of the config's `colorSpace`, while the CLI writes OKLCH unless told otherwise. When the export is refused, the panel shows the reason and offers no copy or download.
 
-**Save** refuses a session with an unnamed family, since nothing could load the file, and a note says which one. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+**Save** refuses a session whose file the CLI would refuse, such as one with an unnamed family or with two families of one name, and a note says why. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
 
 The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file, and delete [the studio's block](#the-config-file) from it if there is one. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
