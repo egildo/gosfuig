@@ -96,9 +96,9 @@ A branding book says "our blue is `#1d4ed8`". It does not say "our blue is step 
 
 **Several per family is the normal case.** Brands routinely own a bright blue _and_ a deep navy; they become waypoints on one ramp rather than two unrelated families.
 
-**`step` is a name or an index.** A name is a string (`"500"`), and a number is always a 0-based index (`6`), so the number `500` is refused.
+**`step` is a name or an index.** A name is a string (`"500"`), and a number is always a 0-based index (`6`), so the number `500` is refused. A string of digits that names no step (`"6"`) is an index too.
 
-**Omit `step` and the engine places the colour** where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
+**Omit `step` and the engine places the colour** on the free step where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
 
 The path is routed in **all three axes**. This matters more than it sounds: routing only lightness would leave a pinned colour as a _spike_. Its neighbours would keep the curve's chroma and hue while it jumps to its own. This is a family at hue 259 with `#1d4ed8` pinned at 700, both ways:
 
@@ -171,7 +171,7 @@ A template is the second pile. It is **not a second file format**: it resolves _
 gosfuig --templates                                    # list the built-ins
 gosfuig brand.json --template contrast                 # apply a house style
 gosfuig brand.json --template ./house.template.json    # or your own
-gosfuig brand.json --emit-template house               # save this one as a file
+gosfuig brand.json --emit-template house               # save this one as out/house.template.json
 gosfuig brand.json --template contrast --emit-config   # freeze it in
 ```
 
@@ -189,14 +189,13 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 ```json
 {
   "name": "house",
-  "description": "our style",
   "steps": 12,
   "lightness": { "kind": "ramp", "max": 0.985, "min": 0.15, "gamma": 1, "sCurve": 0.3 },
   "export": { "prefix": "color" }
 }
 ```
 
-The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state; the first family that states a lightness gives the curve and the step count. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -204,6 +203,8 @@ The whole format is six fields — `name`, `description`, `steps`, `lightness`, 
 | `contrast` | stronger S-curve, for palettes that must clear AA with room to spare |
 | `flat`     | linear lightness, evenly spaced steps, tighter contrast              |
 | `fine`     | 16 steps on a wider range                                            |
+
+`flat` gives up contrast for its even steps: a family with only a hue fails [the contract](#the-contract) under it, with 700 on 200 between 4.01 and 4.27 depending on the hue.
 
 So a new brand is a short file — house style, plus the colours you own:
 
@@ -270,13 +271,13 @@ seedFamily({
 });
 ```
 
-`seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array.
+`seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array. `colorName` and `colorAlias` give the seed a name and an [alias](#aliases), and `lightness` and `chroma` set those curves yourself.
 
 Two seeds get special treatment. A gray, black or white seed has no hue, so it makes a neutral family with no chroma at any step. A light, vivid seed near the light end, where the chroma bump is nearly flat, would need an absurd peak to pass through it; the peak is capped at the most chroma sRGB holds at the seed's hue, and the routing makes up the rest at the seed's step.
 
 ### Step scales
 
-The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder, which names at most 91 steps uniquely, so more are refused. `makeScale(n)` exposes a scale directly.
+The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`, from 2 to 91; names for non-default counts are generated on a `50…950` ladder, which cannot name more than 91 steps uniquely. `makeScale(n)` exposes a scale directly.
 
 ### Fidelity: what the engine could not deliver
 
@@ -311,7 +312,7 @@ toW3CTokens(palette); // OKLCH components + hex fallback (default)
 toW3CTokens(palette, { colorSpace: 'srgb' }); // sRGB components (0..1) + hex fallback
 ```
 
-Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`.
+Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`. `precision` is the number of decimals a component is rounded to, 4 by default; an OKLCH hue always keeps 2.
 
 #### Shaping the emitted tree
 
@@ -339,6 +340,8 @@ What the tokens are **called** and how they **nest** is separate from what they 
 | `flatten`   | one level of joined keys (`color-brand-500`) instead of nested groups   |
 | `separator` | joiner for `flatten`, and for the `kebab` style. Default `-`            |
 
+`colorSpace`, `hexFallback` and `precision` go in the same block, and so does [`aliases`](#aliases).
+
 **Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`). `slug: "none"` also refuses `__proto__`, which a plain object cannot hold as a key.
 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
@@ -359,16 +362,18 @@ CLI flags override the config block, since a flag is the more specific instructi
 gosfuig <config> [options]
 ```
 
-Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. A usage error exits 2 and writes nothing: an unknown option, an option without its value, or more than one config.
+Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory, `out/` unless `-o` names another. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. An export that is refused, as for a [name collision](#shaping-the-emitted-tree), exits 1 too, and writes nothing.
+
+A usage error exits 2 and writes nothing: no config, more than one config, an unknown option, or an option without its value. A word that starts with `-` is never read as a value, so write a directory called `-name` as `./-name`.
 
 ```sh
 gosfuig palette.config.mjs -o tokens        # emit to ./tokens
 gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
 gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
-gosfuig palette.config.mjs --emit-config    # also freeze the spec to palette.config.json
+gosfuig palette.config.mjs --emit-config    # also freeze the spec to out/palette.config.json
 gosfuig --templates                         # list the built-in house styles
 gosfuig brand.json --template contrast      # apply one
-gosfuig brand.json --emit-template house    # save this palette's house style
+gosfuig brand.json --emit-template house    # save its house style to out/house.template.json
 ```
 
 ## The config file
@@ -415,4 +420,5 @@ npm run demo        # run examples/run.ts -> out/
 
 ## License
 
+npm run format:check # prettier on the code, which CI runs too
 MIT
