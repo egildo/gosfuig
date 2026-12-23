@@ -155,6 +155,13 @@ describe('validateFamilySpec', () => {
     expect(e.join('\n')).toContain('ramp');
   });
 
+  it('reports a kind that every object inherits as unknown, instead of throwing', () => {
+    for (const kind of ['constructor', 'toString', '__proto__'])
+      expect(errs({ name: 'b', hue: 259, lightness: { kind } })).toEqual([
+        expect.stringContaining('family.lightness.kind: unknown curve kind'),
+      ]);
+  });
+
   it('reports a missing required field of a curve kind', () => {
     expect(errs({ name: 'b', hue: 259, lightness: { kind: 'ramp', max: 0.98 } })).toContainEqual(
       expect.stringContaining('family.lightness.min: missing'),

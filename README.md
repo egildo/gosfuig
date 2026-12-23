@@ -340,7 +340,7 @@ What the tokens are **called** and how they **nest** is separate from what they 
 | `flatten`   | one level of joined keys (`color-brand-500`) instead of nested groups   |
 | `separator` | joiner for `flatten`, and for the `kebab` style. Default `-`            |
 
-**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`).
+**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`). `slug: "none"` also refuses `__proto__`, which a plain object cannot hold as a key.
 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
 

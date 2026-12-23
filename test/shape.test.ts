@@ -48,6 +48,12 @@ describe('slugify', () => {
       expect(() => slugify('signal blue', 'kebab', sep)).toThrow();
   });
 
+  it('refuses "__proto__", the one name a plain object cannot carry', () => {
+    expect(() => slugify('__proto__', 'none')).toThrow(/__proto__/);
+    // Every other style splits it into words.
+    expect(slugify('__proto__')).toBe('proto');
+  });
+
   it('never returns an empty segment', () => {
     expect(slugify('   ')).toBe('-');
     expect(slugify('...')).not.toBe('');
@@ -140,6 +146,30 @@ describe('toW3CTokens shaping', () => {
     const out = toW3CTokens(palette('signal blue'));
     expect(Object.keys(out)).toEqual(['signal-blue']);
     expect((out['signal-blue'] as any).$type).toBe('color');
+  });
+
+  it('emits a name that every object inherits like any other name', () => {
+    // Looked up without hasOwn, "constructor" found the global Object: the ramp
+    // was written onto it, and the file came out as {}.
+    const p = resolvePalette({
+      families: [
+        {
+          name: 'constructor',
+          hue: 259,
+          steps: 2,
+          colors: [{ value: '#1d4ed8', alias: 'valueOf' }],
+        },
+      ],
+    });
+    const out = toW3CTokens(p, {
+      prefix: 'constructor',
+      slug: 'none',
+      groups: { blue: 'brand' },
+      steps: { '50': 'constructor' },
+    }) as any;
+    const text = JSON.parse(JSON.stringify(out));
+    expect(Object.keys(text)).toEqual(['constructor', 'valueOf']);
+    expect(Object.keys(text.constructor.constructor)).toEqual(['950', '$type', 'constructor']);
   });
 
   it('nests under a prefix, keeping $type on the group that holds tokens', () => {

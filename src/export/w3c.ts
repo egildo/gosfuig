@@ -92,7 +92,7 @@ export function toW3CTokens(
       const key = slugify(s.alias, opts.slug ?? 'kebab', opts.separator ?? '-');
       const source = `${inputs[i]!.group}.${s.name}`;
 
-      if (key in out && !claimed.has(key)) {
+      if (Object.hasOwn(out, key) && !claimed.has(key)) {
         throw new Error(
           `gosfuig: alias "${s.alias}" emits as "${key}", which is already a token group. ` +
             `Rename the alias, or the family it collides with.`,

@@ -63,7 +63,9 @@ function checkSeparator(separator: string): string {
  *
  * Refuses a segment starting with `$`: DTCG reserves those names for its own
  * properties (`$value`, `$type`, `$description`), so a family called
- * `$description` would emit as one of them rather than as a group.
+ * `$description` would emit as one of them rather than as a group. Refuses
+ * `__proto__` too: on a plain object that key sets the prototype, and the
+ * tokens under it would never reach the file.
  */
 export function slugify(name: string, style: SlugStyle = 'kebab', separator = '-'): string {
   const slug = applyStyle(name, style, checkSeparator(separator));
@@ -71,6 +73,11 @@ export function slugify(name: string, style: SlugStyle = 'kebab', separator = '-
     throw new Error(
       `gosfuig: "${name}" emits as "${slug}", and DTCG reserves names starting with "$" ` +
         `for its own properties. Rename it.`,
+    );
+  }
+  if (slug === '__proto__') {
+    throw new Error(
+      `gosfuig: "${name}" emits as "__proto__", which a plain object cannot hold. Rename it.`,
     );
   }
   return slug;
@@ -126,6 +133,10 @@ export function resolveShape(shape: TokenShape = {}): Required<Omit<TokenShape, 
   };
 }
 
+/** A rename map's entry for `name`, or `name` itself. */
+const renamed = (map: Record<string, string>, name: string): string =>
+  (Object.hasOwn(map, name) ? map[name] : undefined) ?? name;
+
 /**
  * Turn (group, step) pairs into their emitted paths, applying renames, slugs
  * and the prefix. Throws when two inputs land on the same path, or on the same
@@ -138,8 +149,8 @@ export function shapeEntries<T>(inputs: ShapeInput<T>[], shape: TokenShape = {})
   const out: ShapedEntry<T>[] = [];
 
   for (const { group, step, value } of inputs) {
-    const g = slugify(s.groups[group] ?? group, s.slug, s.separator);
-    const st = slugify(s.steps[step] ?? step, s.slug, s.separator);
+    const g = slugify(renamed(s.groups, group), s.slug, s.separator);
+    const st = slugify(renamed(s.steps, step), s.slug, s.separator);
     const path = [...s.prefix, g, st];
 
     const key = s.flatten ? path.join(s.separator) : path.join('\0');
@@ -198,7 +209,7 @@ export function assemble<T>(
   for (const { path, value } of entries) {
     let node = root;
     for (const segment of path.slice(0, -1)) {
-      node[segment] ??= {};
+      if (!Object.hasOwn(node, segment)) node[segment] = {};
       node = node[segment] as Record<string, unknown>;
     }
     Object.assign(node, groupMeta);

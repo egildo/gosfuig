@@ -79,7 +79,7 @@ function validateCurveSpec(input: unknown, path: string, errors: SpecError[]): v
     return;
   }
   const kind = input.kind;
-  if (typeof kind !== 'string' || !(kind in CURVE_FIELDS)) {
+  if (typeof kind !== 'string' || !Object.hasOwn(CURVE_FIELDS, kind)) {
     errors.push({
       path: `${path}.kind`,
       message:
