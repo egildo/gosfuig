@@ -34,9 +34,12 @@ export function parse(input: string | Oklch): Oklch {
   if (typeof input !== 'string') return normalize(input);
   const o = toOklch(input);
   if (!o) throw new Error(`gosfuig: cannot parse color "${input}"`);
-  if (o.alpha !== undefined && o.alpha < 1) {
+  // culori drops an alpha written `none`, as if the color stated no alpha at all.
+  // CSS reads it as 0. A slash stands nowhere else in a color that parsed.
+  const alpha = /\/\s*none/.test(input) ? 0 : (o.alpha ?? 1);
+  if (alpha < 1) {
     throw new Error(
-      `gosfuig: color "${input}" is translucent (alpha ${round(o.alpha, 3)}), ` +
+      `gosfuig: color "${input}" is translucent (alpha ${round(alpha, 3)}), ` +
         `and a palette step is opaque. Give the color without alpha.`,
     );
   }

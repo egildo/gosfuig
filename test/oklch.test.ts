@@ -70,6 +70,13 @@ describe('parse', () => {
     if (!r.ok) expect(r.errors[0]!.message).toMatch(/^color "#1d4ed880" is translucent/);
   });
 
+  it('refuses an alpha written none, which CSS reads as 0', () => {
+    for (const c of ['oklch(0.5 0.1 200 / none)', 'rgb(0 0 0 /none)', 'color(srgb 0 0 0 / none)'])
+      expect(() => parse(c)).toThrow(/is translucent \(alpha 0\)/);
+    // In any other component it leaves the color opaque.
+    expect(parse('oklch(0.5 0.1 none / 1)')).toEqual({ l: 0.5, c: 0.1, h: 0 });
+  });
+
   it('normalizes hue into [0,360)', () => {
     expect(parse({ l: 0.5, c: 0.1, h: -30 }).h).toBeCloseTo(330, 6);
     expect(parse({ l: 0.5, c: 0.1, h: 400 }).h).toBeCloseTo(40, 6);
