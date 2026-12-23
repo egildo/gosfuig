@@ -226,12 +226,13 @@ export function savedConfig(session: StudioSession, name?: string): string {
 /**
  * Read a config back into studio state.
  *
- * When the file carries our extension the session is restored exactly. When it
- * doesn't — a hand-written config, or one from the CLI — the state is
- * reconstructed from the spec itself. That reconstruction is faithful in color
- * (the same ramps resolve) but not necessarily in authoring shape: a family
- * pinned by a lock comes back as "from color", and a hue torsion authored on a
- * seed family comes back centered rather than pivoted on the seed's step.
+ * When the file carries our extension the session is restored from it, and
+ * `families` is not read. When it doesn't — a hand-written config, or one from
+ * the CLI — the state is rebuilt from the spec, as far as the controls can hold
+ * it. A family with a color comes back as "from color", with its hue read from
+ * its first color and not from `hue`. Every family takes the first one's step
+ * count. A curve the sliders cannot hold is replaced by the default. So the
+ * ramps can differ from the ones the CLI gives.
  */
 export function fromConfig(spec: PaletteSpec): StudioSession {
   const restored = readExtension<StudioSession>(spec, STUDIO_OWNER);
