@@ -145,7 +145,8 @@ function token(
 
 const round = (x: number, p: number) => {
   const f = 10 ** p;
-  return Math.round(x * f) / f;
+  // Past about 300 decimals the scale overflows, and there is nothing to round.
+  return Number.isFinite(x * f) ? Math.round(x * f) / f : x;
 };
 
 export type { TokenShape, SlugStyle } from './shape.js';

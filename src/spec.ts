@@ -50,6 +50,10 @@ const FAMILY_KEYS = [
   '$extensions',
 ];
 const NAMED_COLOR_KEYS = ['name', 'alias', 'value', 'step'];
+/** `mode` and `alpha` are culori's, whose own objects a module config may pass. */
+const OKLCH_KEYS = ['l', 'c', 'h', 'mode', 'alpha'];
+/** How far past 0..1 a lightness may sit as float noise: culori's white is a hair over 1. */
+const LIGHTNESS_EPSILON = 1e-6;
 const PALETTE_KEYS = ['name', 'families', 'export', '$version', '$extensions'];
 
 const EXPORT_KEYS = [
@@ -253,6 +257,24 @@ function validateColorValue(value: unknown, path: string, errors: SpecError[]): 
     for (const c of ['l', 'c', 'h']) {
       if (!isFiniteNumber(value[c]))
         errors.push({ path: `${path}.${c}`, message: `expected a finite number` });
+    }
+    const { l, c, mode, alpha } = value;
+    if (isFiniteNumber(l) && (l < -LIGHTNESS_EPSILON || l > 1 + LIGHTNESS_EPSILON))
+      errors.push({ path: `${path}.l`, message: `expected a lightness from 0 to 1, got ${l}` });
+    if (isFiniteNumber(c) && c < 0)
+      errors.push({ path: `${path}.c`, message: `expected a number >= 0, got ${c}` });
+    if (mode !== undefined && mode !== 'oklch')
+      errors.push({ path: `${path}.mode`, message: `expected "oklch", got ${describe(mode)}` });
+    if (alpha !== undefined && !isFiniteNumber(alpha))
+      errors.push({ path: `${path}.alpha`, message: `expected a finite number` });
+    else if (alpha !== undefined && alpha < 1)
+      errors.push({
+        path: `${path}.alpha`,
+        message: `translucent (alpha ${alpha}), and a palette step is opaque. Give the color without alpha.`,
+      });
+    for (const key of Object.keys(value)) {
+      if (!OKLCH_KEYS.includes(key))
+        errors.push({ path: `${path}.${key}`, message: `unknown field (expected l, c, h)` });
     }
     return;
   }

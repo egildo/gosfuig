@@ -211,6 +211,29 @@ describe('validateFamilySpec', () => {
     );
   });
 
+  it('checks a color written as {l,c,h} as closely as a string', () => {
+    const paths = (value: unknown) => {
+      const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '500': value } });
+      return r.ok ? [] : r.errors.map((e) => e.path.replace('family.locks.500', ''));
+    };
+    // Each of these used to validate, and resolve to some other color.
+    expect(paths({ l: 0.5, c: 0.2, h: 259, alpha: 0.5 })).toEqual(['.alpha']);
+    expect(paths({ l: 0.5, c: 0.1, h: 20, hue: 200 })).toEqual(['.hue']);
+    expect(paths({ l: 62, c: 0.2, h: 259 })).toEqual(['.l']);
+    expect(paths({ l: -0.1, c: 0.2, h: 259 })).toEqual(['.l']);
+    expect(paths({ l: 0.6, c: -0.2, h: 259 })).toEqual(['.c']);
+    expect(paths({ mode: 'lch', l: 0.6, c: 0.2, h: 259 })).toEqual(['.mode']);
+    expect(errs({ name: 'b', hue: 1, locks: { 0: { l: 1, c: 0, h: 0, alpha: 0 } } })).toEqual([
+      expect.stringContaining('translucent (alpha 0)'),
+    ]);
+
+    // culori's own objects are right as they are: its mode, an opaque alpha,
+    // and a white whose lightness is a float hair over 1.
+    expect(paths({ mode: 'oklch', l: 0.5, c: 0.2, h: 259, alpha: 1 })).toEqual([]);
+    expect(paths({ l: 0.5, c: 0.2, h: 259, alpha: undefined })).toEqual([]);
+    expect(paths({ l: 1.0000000000000002, c: 0, h: 0 })).toEqual([]);
+  });
+
   it('rejects a negative chroma', () => {
     expect(errs({ name: 'b', hue: 259, chroma: -0.1 })).toContainEqual(
       expect.stringContaining('family.chroma: expected a number >= 0'),
