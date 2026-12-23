@@ -278,7 +278,7 @@ The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick
 
 ### Fidelity: what the engine could not deliver
 
-sRGB does not hold the same chroma at every hue. Magenta reaches C 0.309, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine used to reduce it and hand back the result as though it were what you requested.
+sRGB does not hold the same chroma at every hue. Magenta reaches C 0.322, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine used to reduce it and hand back the result as though it were what you requested.
 
 Now every swatch keeps both:
 
@@ -299,7 +299,7 @@ cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
 
 `summarizeNotes` ranks by `MINOR_CHROMA_LOSS` (0.01) so a float-level difference doesn't read like a real one; the underlying data is exact regardless.
 
-> **Known defect, deliberately not fixed here.** With the shipped defaults the lightest step clamps at **49 of 72 hues**, by up to 0.0157: `defaultChroma`'s floor of C 0.025 sits above what L 0.98 — `defaultLightness`'s `max` — can hold, which is only 0.0093–0.0705 depending on hue. The fix is to the defaults (a floor near 0.009, or a `lightMax` near 0.95 where 0.0236 is reachable), and it would move the lightest step of every existing palette. It is pinned by a characterization test rather than papered over.
+> **Known defect, deliberately not fixed here.** With the shipped defaults the lightest step clamps at **49 of 72 hues**, by up to 0.0157: `defaultChroma`'s floor of C 0.025 sits above what L 0.98 — `defaultLightness`'s `max` — can hold, which is only 0.0093–0.113 depending on hue. The fix is to the defaults (a floor near 0.009, or a `lightMax` near 0.95 where 0.0236 is reachable), and it would move the lightest step of every existing palette. It is pinned by a characterization test rather than papered over.
 
 ### The contract
 
@@ -375,7 +375,7 @@ gosfuig brand.json --emit-template house    # save this palette's house style
 
 ## The config file
 
-One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus two file-level fields:
+One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus three file-level fields:
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.

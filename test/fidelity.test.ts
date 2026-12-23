@@ -1,7 +1,7 @@
 /**
  * Fidelity reporting: the engine says what it could not deliver.
  *
- * The measured fact behind all of this — sRGB holds C 0.309 at magenta but only
+ * The measured fact behind all of this — sRGB holds C 0.322 at magenta but only
  * C 0.150 at cyan — means a requested chroma is often unreachable. Before this,
  * the request was discarded and the reduced value returned as if it were what
  * you asked for.
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveFamily, chromaLoss } from '../src/family.js';
 import { resolvePalette } from '../src/palette.js';
-import { isInGamut } from '../src/color/oklch.js';
+import { gamutClamp, isInGamut, maxChroma, parse } from '../src/color/oklch.js';
 import { familyNotes, summarizeNotes, MINOR_CHROMA_LOSS } from '../src/validate.js';
 import { renderDashboard } from '../src/dashboard/render.js';
 import { stringifyConfig } from '../src/config.js';
@@ -23,6 +23,23 @@ const captureIO = (): CliIO & { out: string[]; err: string[] } => {
   const err: string[] = [];
   return { out, err, log: (m) => out.push(m), error: (m) => err.push(m) };
 };
+
+describe('the gamut limits the docs quote', () => {
+  it('are what sRGB holds: 0.322 at magenta, 0.150 at cyan', () => {
+    expect(maxChroma(parse('#ff00ff').h)).toBeCloseTo(0.322, 3);
+    expect(maxChroma(200)).toBeCloseTo(0.15, 3);
+  });
+
+  it('are 0.0093 to 0.113 at the default lightest step, over every hue', () => {
+    // In tenths of a degree: the peak is narrow, and steps of 5 miss it.
+    const reach = Array.from(
+      { length: 3600 },
+      (_, i) => gamutClamp({ l: 0.98, c: 0.5, h: i / 10 }).c,
+    );
+    expect(Math.min(...reach)).toBeCloseTo(0.0093, 4);
+    expect(Math.max(...reach)).toBeCloseTo(0.113, 3);
+  });
+});
 
 describe('every swatch records what was asked for', () => {
   it('keeps the request alongside the result', () => {
@@ -70,7 +87,7 @@ describe('every swatch records what was asked for', () => {
    *
    * The defaults ask for a chroma the gamut cannot give at the lightest step.
    * `defaultChroma`'s floor is C 0.025; `defaultLightness`'s `max` is L 0.98,
-   * where sRGB allows only C 0.0093–0.0705 depending on hue. Measured: 49 of 72
+   * where sRGB allows only C 0.0093–0.113 depending on hue. Measured: 49 of 72
    * hues clamp, worst loss 0.0157 at hue 270.
    *
    * (49, not 50: one hue's overshoot was under half a byte and so never left

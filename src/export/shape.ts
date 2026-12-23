@@ -26,7 +26,7 @@ export interface TokenShape {
   slug?: SlugStyle;
   /** Emit one flat level of joined keys instead of nested groups. Default false. */
   flatten?: boolean;
-  /** Joiner used when `flatten` is on, and by the kebab/snake styles. Default `'-'`. */
+  /** Joiner used when `flatten` is on, and by the kebab style. Default `'-'`. */
   separator?: string;
 }
 

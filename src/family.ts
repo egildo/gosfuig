@@ -200,7 +200,7 @@ export interface Swatch {
   /**
    * What the curves (or the lock) actually asked for, before gamut mapping.
    *
-   * sRGB cannot hold the same chroma at every hue — magenta reaches C 0.309,
+   * sRGB cannot hold the same chroma at every hue — magenta reaches C 0.322,
    * cyan only 0.150 — so a chroma the spec requests is often silently
    * unreachable. Keeping the request alongside the result is what lets the
    * engine say so instead of quietly delivering something else.
