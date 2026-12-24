@@ -154,7 +154,8 @@ function dullTurners(family: Family): Set<Swatch> {
   for (const s of family.swatches) {
     if (s.pull !== undefined) continue;
     const moved = 2 * s.oklch.c * Math.abs(Math.sin((s.turn * Math.PI) / 360));
-    if (moved < MINOR_CHROMA_LOSS) continue;
+    // Not `<`: a family saved by an older version has no `turn`, and NaN must stop here.
+    if (!(moved >= MINOR_CHROMA_LOSS)) continue;
     const beside = [
       pins.filter((p) => p.index < s.index).at(-1),
       pins.find((p) => p.index > s.index),

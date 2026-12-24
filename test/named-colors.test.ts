@@ -603,6 +603,33 @@ describe('conflicts between named colours', () => {
     ]);
   });
 
+  it('names two dull colours that each turn the steps near them', () => {
+    const fam = coolGray(0.008, {
+      '25': { l: 0.98, c: 0.008, h: 70 },
+      '950': { l: 0.18, c: 0.009, h: 70 },
+    });
+    expect(hues(fam)).toEqual([
+      ['25', 170],
+      ['950', 170],
+    ]);
+  });
+
+  it('names the colour that turns a step more, not the more colourful one beside it', () => {
+    const fam = coolGray(0.009, {
+      '25': { l: 0.98, c: 0.009, h: 70 },
+      '100': { l: 0.87, c: 0.0095, h: 290 },
+    });
+    expect(hues(fam)).toEqual([['25', 170]]);
+  });
+
+  it('still reads a family saved before its steps recorded their turn', () => {
+    const fam = coolGray(0.008, {});
+    const saved = JSON.parse(
+      JSON.stringify(fam, (key, value: unknown) => (key === 'turn' ? undefined : value)),
+    ) as typeof fam;
+    expect(familyNotes(saved)).toEqual(familyNotes(fam));
+  });
+
   it('does not mistake deliberate hue torsion for a conflict', () => {
     // Torsion lives in the hue curve, so the seed sits exactly on it and pulls
     // the hue by nothing at all, however far the ramp rotates.
