@@ -131,7 +131,7 @@ Routing hits every named colour exactly, so a conflict never shows up as a misse
 
 Both families have hue 259. The first pins `#3b82f6` at 800, the second `#0d5c63` at 700, and `…` marks text left out here.
 
-Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. The hue of a colour with less than 0.01 chroma is not reported, since it barely shows. It can still turn the dull steps beside it, and most of a gray ramp. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
+Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. The hue of a colour with less than 0.01 chroma barely shows, so it is reported only when the ramp visibly takes that hue, as a cool gray family does around a warm gray. That means at least one step with no colour of its own whose hue is nearer to the colour's than to the family's, and which is 0.01 or more away, in OKLab, from the same step at the family's hue. A smaller turn of the steps beside it goes without a note. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
 
 #### Aliases
 
