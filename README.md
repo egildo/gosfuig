@@ -387,7 +387,7 @@ One format, three producers and three consumers: the studio writes it, the CLI r
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family exactly as the file has it. So you can edit, reorder or delete families by hand in such a file. A family you edit loses only what the block alone knew, such as "chroma is auto".
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family as the file has it. The order of the fields does not count, nor rounding to six decimals, so a file may pass through a formatter. And you can edit, reorder or delete families by hand in it. A family you edit loses only what the block alone knew, such as "chroma is auto".
 
 ```sh
 # studio → save config ↓ → palette.config.json

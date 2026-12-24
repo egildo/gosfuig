@@ -381,6 +381,9 @@ describe('templateFromSpec — reading a house style back out', () => {
     expect(applied.families.map((f) => f.chroma)).toEqual([BUMP, BUMP]);
     expect(templateFromSpec(applied, 'house')).toEqual(t);
     expect(templateFromSpec(withChroma(0.1, 0.1), 'house').chroma).toBe(0.1);
+    // The order a file gives the fields in says nothing.
+    const { kind, ...rest } = BUMP;
+    expect(templateFromSpec(withChroma(BUMP, { ...rest, kind }), 'house').chroma).toEqual(BUMP);
   });
 
   it('saves no chroma the families do not share, or that only one brand color gave', () => {

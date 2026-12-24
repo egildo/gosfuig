@@ -16,7 +16,7 @@ import { type CurveSpec, isCurveSpec } from '../curves.js';
 import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
 import { parsePaletteSpec } from '../spec.js';
-import { parseConfig, readExtension, stringifyConfig, withExtension } from '../config.js';
+import { parseConfig, readExtension, sameData, stringifyConfig, withExtension } from '../config.js';
 import type { Template } from '../template.js';
 import { resolvePalette, type PaletteSpec } from '../palette.js';
 import { toW3CTokens, type W3CExportOptions } from '../export/w3c.js';
@@ -251,13 +251,22 @@ export function fromConfig(spec: PaletteSpec): StudioSession {
   };
 }
 
-/** Whether a save of this state writes this family, to the letter. */
+/** What rounding to six decimals can move a number by, with room for float noise. */
+const ROUNDING = 1e-6;
+
+/**
+ * Whether a save of this state writes this family. The order of its fields does
+ * not count, nor rounding to six decimals, nor a default step count left out.
+ */
 function writes(state: FamilyState, family: FamilySpec, steps: number): boolean {
-  const text = (f: FamilySpec) => stringifyConfig({ families: [f] });
+  // A block edited by hand can hold a setting the sliders cannot print.
+  const model = Object.entries(mkFamily()) as [keyof FamilyState, unknown][];
+  if (!model.every(([key, value]) => typeof state[key] === typeof value)) return false;
   try {
-    return text(toSpec(state, steps)) === text(family);
+    const stated = { ...family, steps: family.steps ?? DEFAULT_STEPS };
+    return sameData(toSpec(state, steps), stated, ROUNDING);
   } catch {
-    return false; // a block edited by hand can hold what the engine refuses
+    return false; // or one the engine refuses
   }
 }
 
