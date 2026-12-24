@@ -283,7 +283,8 @@ export function resolveFamily(spec: FamilySpec): Family {
   //
   // A hue counts by how colorful its color is: a near-black has one, but nobody
   // sees it, and it must not turn a blue ramp purple. A free end stands for the
-  // family's own hue, so it counts by the family's highest chroma.
+  // family's own hue, so it counts by the family's highest chroma. Between two
+  // pins no end is free, so the family's hue counts by the chroma they lack.
   const familyChroma = Math.max(0, ...baseC); // a curve may dip below 0
   const endpoints = [0, scale.count - 1];
   const anchors: Anchor[] = [];
@@ -328,12 +329,15 @@ export function resolveFamily(spec: FamilySpec): Family {
     const f = (i - lo.i) / (hi.i - lo.i);
     const weight = (1 - f) * lo.w + f * hi.w;
     const fh = weight === 0 ? f : (f * hi.w) / weight; // no chroma on either side
+    // Most halfway and none at a pin, so that the path still runs into each.
+    const own = 2 * Math.min(f, 1 - f) * Math.max(0, familyChroma - lo.w - hi.w);
+    const kept = own === 0 ? 1 : weight / (weight + own);
     return {
       i,
       l: lo.l + (hi.l - lo.l) * f,
       c: lo.c + (hi.c - lo.c) * f,
       // Hue residuals are angles too: between two colours, the short way.
-      h: lo.h + hueDelta(lo.h, hi.h) * fh,
+      h: (lo.h + hueDelta(lo.h, hi.h) * fh) * kept,
     };
   };
 

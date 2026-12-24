@@ -6,6 +6,7 @@
  * for a session the engine cannot resolve. That must be refused before it
  * replaces the session on screen, or the one in storage.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   mkFamily,
@@ -198,6 +199,48 @@ describe('a file edited after the studio saved it', () => {
     });
     expect(session.families[0]!.seed).toBe('#1d4ed8');
     expect(named).toEqual([]);
+  });
+
+  it('falls back to the file where the block holds a setting of the wrong type', () => {
+    // Automatic chroma hides the saved number, but its slider still prints it.
+    const { session } = reload((spec) => {
+      const block = spec.$extensions!['gosfuig.studio'] as StudioSession;
+      (block.families[0] as unknown as Record<string, unknown>).chroma = null;
+    });
+    expect(session.families[0]!.chroma).toBeTypeOf('number');
+  });
+
+  /** What a formatter may do to a file: sort the keys, and round to six decimals. */
+  const reformat = (v: unknown): unknown => {
+    if (typeof v === 'number') return Number(v.toFixed(6));
+    if (Array.isArray(v)) return v.map(reformat);
+    if (typeof v !== 'object' || v === null) return v;
+    return Object.fromEntries(
+      Object.entries(v)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([k, x]) => [k, reformat(x)]),
+    );
+  };
+
+  it('comes back whole after another tool sorted its keys, rounded it, or left out the default steps', () => {
+    const file = reformat(toConfig(saved)) as PaletteSpec;
+    file.families.forEach((f) => delete f.steps);
+    const spec = parseConfig(JSON.stringify(file));
+    expect(fromConfig(spec)).toEqual(saved);
+    expect(notAsInFile(spec, saved)).toEqual([]);
+  });
+
+  it('still takes an edit too small to see', () => {
+    const { session } = reload((spec) => (spec.families[last]!.hue = 120.0001));
+    expect(session.families[last]!.hue).toBe(120.0001);
+  });
+
+  it('restores every automatic setting of the Sardegna example', () => {
+    const text = readFileSync(new URL('../examples/sardegna.config.json', import.meta.url), 'utf8');
+    const spec = parseConfig(text);
+    const block = spec.$extensions!['gosfuig.studio'] as StudioSession;
+    expect(fromConfig(spec).families).toEqual(block.families);
+    expect(notAsInFile(spec, fromConfig(spec))).toEqual([]);
   });
 
   it('keeps the step count of a palette with no families', () => {

@@ -218,6 +218,35 @@ describe('the ramp routes through its colours, in all three axes', () => {
     }
   });
 
+  it('keeps the family hue between two dull colours, where no end is free to hold it', () => {
+    const ends = (light: string, dark: string) =>
+      resolveFamily({
+        name: 'blue',
+        hue: 259,
+        colors: [
+          { value: light, step: '25' },
+          { value: dark, step: '950' },
+        ],
+      }).swatches;
+    for (const light of ['#ffffff', '#faf8f5']) {
+      const ramp = ends(light, '#231f20');
+      for (const s of ramp.slice(2, 8)) {
+        expect(Math.abs(hueDelta(259, s.requested.h)), `${light} ${s.name}`).toBeLessThan(20);
+      }
+      expect([ramp[0]!.hex, ramp.at(-1)!.hex]).toEqual([light, '#231f20']);
+    }
+    // Two exact grays have no hue to weigh at all.
+    for (const s of ends('#ffffff', '#212121')) expect(s.requested.h).toBeCloseTo(259, 6);
+  });
+
+  it('gives a free end no say when the chroma curve is below 0 everywhere', () => {
+    const chroma = { kind: 'constant' as const, value: -0.05 };
+    const value = '#c26300';
+    const fam = resolveFamily({ name: 'g', hue: 259, chroma, colors: [{ value, step: '500' }] });
+    const { h } = parse(value);
+    for (const s of fam.swatches.slice(1, -1)) expect(s.requested.h, s.name).toBeCloseTo(h, 6);
+  });
+
   it('routes a colour or a gray through a family with no chroma', () => {
     const chroma = { kind: 'constant' as const, value: 0 };
     for (const value of ['#3b82f6', '#111111']) {

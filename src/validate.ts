@@ -113,7 +113,7 @@ export interface ColorStrain {
   lightness: number;
   /**
    * Degrees the hue was rotated to reach it. 0 for a color with less chroma than
-   * `MINOR_CHROMA_LOSS`: its hue barely shows, and barely turns the ramp.
+   * `MINOR_CHROMA_LOSS`: its hue barely shows, whatever it turns.
    * `Swatch.pull` keeps the raw difference.
    */
   hue: number;

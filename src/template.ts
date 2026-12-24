@@ -18,6 +18,7 @@
  * template differently: as a visible edit to the families, since a studio
  * family always carries explicit curves and a silent base would never show.
  */
+import { sameData } from './config.js';
 import type { CurveSpec } from './curves.js';
 import type { PaletteSpec } from './palette.js';
 import type { FamilySpec } from './family.js';
@@ -146,9 +147,7 @@ export function forceTemplate(spec: PaletteSpec, template: Template): PaletteSpe
 export function templateFromSpec(spec: PaletteSpec, name: string, description?: string): Template {
   const first = spec.families.find((f) => f.lightness !== undefined) ?? spec.families[0];
   const chroma = spec.families[0]?.chroma;
-  const shared =
-    spec.families.length > 1 &&
-    spec.families.every((f) => JSON.stringify(f.chroma) === JSON.stringify(chroma));
+  const shared = spec.families.length > 1 && spec.families.every((f) => sameData(f.chroma, chroma));
   return {
     name,
     ...(description !== undefined ? { description } : {}),
