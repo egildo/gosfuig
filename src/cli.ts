@@ -83,10 +83,12 @@ Options:
   --no-dashboard      Skip writing dashboard.html
   --emit-config       Also write the normalized spec as palette.config.json
   --template <t>      Apply a house style as a base: a built-in name or a .json
-                      file. The config always wins where the two disagree.
+                      file. The config always wins where the two disagree;
+                      its export block replaces the template's whole.
   --templates         List the built-in templates and exit
-  --emit-template <n> Also write this config's reusable half as <n>.template.json
-  --strict            Exit 1 if any family fails the contract (CI-friendly)
+  --emit-template <n> Also write this config's template as <n>.template.json
+  --strict            Exit 1 if any family fails the contract; the files are
+                      still written
   -h, --help          Show this help
 
 Outputs <out>/tokens.json and (unless --no-dashboard) <out>/dashboard.html.
