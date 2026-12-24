@@ -25,7 +25,7 @@ import {
 } from '../validate.js';
 import { toW3CTokens } from '../export/w3c.js';
 import { parse, toHex } from '../color/oklch.js';
-import { stringifyConfig, parseConfig } from '../config.js';
+import { parseConfig } from '../config.js';
 import {
   BUILTIN_TEMPLATES,
   findTemplate,
@@ -40,36 +40,60 @@ import {
   type Mode,
   mkFamily,
   defaultFamilies,
+  newFamilyName,
   DEFAULT_STEPS,
+  DEFAULT_NAME,
   toSpec as familyToSpec,
   toConfig,
   fromConfig,
   saveSession,
   loadSession,
+  savedConfig,
+  sessionProblem,
+  withTemplate,
   type StudioSession,
 } from './model.js';
 
 // ---- studio state ----
 // The document model, the spec bridge and persistence all live in ./model.ts;
 // this file is UI. A restored session wins over the built-in demo palette.
-const restored = loadSession();
+const stored = loadSession();
+/** Why the stored session cannot be shown. Storage then keeps it until the first edit. */
+const storedProblem = stored && sessionProblem(stored);
+const restored = storedProblem ? null : stored;
 
 let steps = restored?.steps ?? DEFAULT_STEPS; // palette-wide step count
 let openGrid = -1; // index of the family whose contrast grid is expanded (-1 = none)
 let exportFmt: 'srgb' | 'oklch' = 'srgb';
-let paletteName = 'gosfuig studio';
+let paletteName = restored?.name ?? DEFAULT_NAME;
 /** Token shape from an imported config. No UI yet; carried so it survives. */
 let exportShape: W3CExportOptions | undefined = restored?.export;
 
 const families: FamilyState[] = restored?.families ?? defaultFamilies();
 
 const toSpec = (f: FamilyState) => familyToSpec(f, steps);
+const currentSession = (): StudioSession => ({ steps, families, export: exportShape });
 
-/** Persist after edits, coalesced so dragging a slider doesn't thrash storage. */
+/**
+ * Persist after edits, coalesced so dragging a slider doesn't thrash storage.
+ * Called by the edits and not by the redraw, so that opening the page never
+ * writes over a stored session that could not be shown.
+ */
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSave(): void {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveSession({ steps, families, export: exportShape }), 250);
+  saveTimer = setTimeout(() => saveSession({ ...currentSession(), name: paletteName }), 250);
+}
+
+/**
+ * Whether the engine can hold a session that a change would give. When it
+ * cannot, the note says why, and the caller keeps what it had.
+ */
+function accepts(next: StudioSession): boolean {
+  const problem = sessionProblem(next);
+  if (problem !== null) note(problem, 'bad');
+  else if (configNote.classList.contains('bad')) note(''); // about a change since undone
+  return problem === null;
 }
 
 /** Replace the whole session (import, or reset). */
@@ -112,6 +136,7 @@ function slider(
   const out = el('b', {}, [fmt(val)]);
   const input = el('input', {
     type: 'range',
+    'aria-label': label,
     min,
     max,
     step,
@@ -139,6 +164,7 @@ function inlineSlider(
   const out = el('b', {}, [fmt(val)]);
   const input = el('input', {
     type: 'range',
+    'aria-label': label,
     min,
     max,
     step,
@@ -197,7 +223,13 @@ const templateInput = el('input', {
 }) as HTMLInputElement;
 
 function saveConfig(): void {
-  const text = stringifyConfig(toConfig({ steps, families, export: exportShape }, paletteName));
+  let text: string;
+  try {
+    text = savedConfig(currentSession(), paletteName);
+  } catch (err) {
+    note(err instanceof Error ? err.message : String(err), 'bad');
+    return;
+  }
   if (lastConfigUrl) URL.revokeObjectURL(lastConfigUrl);
   lastConfigUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = el('a', { href: lastConfigUrl, download: 'palette.config.json' }) as HTMLAnchorElement;
@@ -212,7 +244,8 @@ async function loadConfigFile(file: File): Promise<void> {
   try {
     const spec = parseConfig(await file.text(), file.name);
     const session = fromConfig(spec);
-    paletteName = spec.name ?? paletteName;
+    if (!accepts(session)) return;
+    paletteName = spec.name ?? DEFAULT_NAME; // not the last palette's
     adoptSession(session);
     note(`loaded ${file.name} — ${session.families.length} families, ${session.steps} steps`);
   } catch (err) {
@@ -252,7 +285,7 @@ function templatePicker(): HTMLElement {
     if (choice === LOAD_TEMPLATE) return templateInput.click();
     const t = findTemplate(choice);
     if (!t) return;
-    applyTemplateToState(t);
+    if (!applyTemplateToState(t)) return;
     note(`applied "${t.name}" to all ${families.length} families — ${t.description ?? ''}`);
   });
   return sel;
@@ -278,10 +311,7 @@ function saveTemplateFile(): void {
   const name = window.prompt('Name this house style', suggested);
   if (name === null || name.trim() === '') return;
 
-  const template = templateFromSpec(
-    toConfig({ steps, families, export: exportShape }),
-    name.trim(),
-  );
+  const template = templateFromSpec(toConfig(currentSession()), name.trim());
   const text = JSON.stringify(template, null, 2) + '\n';
   if (lastTemplateUrl) URL.revokeObjectURL(lastTemplateUrl);
   lastTemplateUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -299,42 +329,23 @@ async function loadTemplateFile(file: File): Promise<void> {
           `name/description/steps/lightness/chroma/export)`,
       );
     }
-    applyTemplateToState(raw);
+    if (!applyTemplateToState(raw)) return;
     note(`applied "${raw.name}" from ${file.name} to all ${families.length} families`);
   } catch (err) {
     note(err instanceof Error ? err.message : String(err), 'bad');
   }
 }
 
-/** Write a template's policy into every family's sliders. */
-function applyTemplateToState(t: Template): void {
-  if (t.steps !== undefined) steps = t.steps;
-  for (const f of families) {
-    if (t.lightness?.kind === 'ramp') {
-      f.lightMax = t.lightness.max;
-      f.lightMin = t.lightness.min;
-      f.gamma = t.lightness.gamma ?? 1;
-      f.sCurve = t.lightness.sCurve ?? 0;
-    }
-    if (t.chroma !== undefined && typeof t.chroma !== 'number' && t.chroma.kind === 'bump') {
-      f.chroma = t.chroma.peak;
-      f.tPeak = t.chroma.tPeak ?? f.tPeak;
-      f.chromaLight = t.chroma.light ?? f.chromaLight;
-      f.chromaDark = t.chroma.dark ?? f.chromaDark;
-      f.chromaAuto = false;
-    } else if (typeof t.chroma === 'number') {
-      f.chroma = t.chroma;
-      f.chromaAuto = false;
-    }
-  }
-  if (t.export !== undefined) exportShape = t.export;
-  openGrid = -1;
-  scheduleSave();
-  mount();
+/** Write a template's policy into every family's sliders, or say why it cannot be. */
+function applyTemplateToState(t: Template): boolean {
+  const next = withTemplate(currentSession(), t);
+  if (!accepts(next)) return false;
+  adoptSession(next);
+  return true;
 }
 
 function resetSession(): void {
-  paletteName = 'gosfuig studio';
+  paletteName = DEFAULT_NAME;
   adoptSession({ steps: DEFAULT_STEPS, families: defaultFamilies(), export: undefined });
   note('reset to the default palette');
 }
@@ -390,18 +401,25 @@ function mount(): void {
   const stepsVal = el('span', { class: 'steps-val' }, [String(steps)]);
   const stepsInput = el('input', {
     type: 'range',
+    'aria-label': 'steps',
     min: 5,
     max: 16,
     step: 1,
     value: steps,
     oninput: (e) => {
-      steps = +(e.target as HTMLInputElement).value;
+      const input = e.target as HTMLInputElement;
+      if (!accepts({ ...currentSession(), steps: +input.value })) {
+        input.value = String(steps);
+        return;
+      }
+      steps = +input.value;
       stepsVal.textContent = String(steps);
       // Deliberately does NOT clamp each family's seedStep. `toSpec` already
       // clamps when it builds the spec, so lowering the step count and raising
       // it again restores the original pins instead of flattening them onto the
       // darkest step permanently.
       remountFamilies();
+      scheduleSave();
     },
   });
   app.append(
@@ -414,7 +432,7 @@ function mount(): void {
   app.append(
     el('div', { class: 'summary' }, [
       el('span', { class: 'legend' }, [
-        'contract = darkest steps readable (WCAG AA ≥ 4.5) on the lightest — locks are never overridden to force a pass. Click any swatch strip to open its contrast grid.',
+        'contract = darkest steps readable (WCAG AA ≥ 4.5) on the lightest — locks are never overridden to force a pass. The ▦ button on a family opens its contrast grid.',
       ]),
     ]),
   );
@@ -436,7 +454,6 @@ function refreshAll(): void {
   cards.forEach((c) => c.refresh());
   updateSummary();
   if (outEl.firstChild) renderExport();
-  scheduleSave();
 }
 
 function updateSummary(): void {
@@ -462,6 +479,11 @@ function buildCard(fi: number): Card {
     if (outEl.firstChild) renderExport();
     scheduleSave();
   };
+  /** The session as it would be with this family changed. */
+  const edited = (over: Partial<FamilyState>): StudioSession => ({
+    ...currentSession(),
+    families: families.map((f) => (f === fam ? { ...f, ...over } : f)),
+  });
 
   const nameInput = el('input', {
     type: 'text',
@@ -470,12 +492,33 @@ function buildCard(fi: number): Card {
     oninput: (e) => {
       fam.name = (e.target as HTMLInputElement).value;
       if (outEl.firstChild) renderExport();
+      scheduleSave();
     },
   });
 
+  // The strip opens the grid too, but only a mouse can click it.
+  const toggleGrid = () => {
+    openGrid = openGrid === fi ? -1 : fi;
+    refreshAll();
+  };
+  const gridBtn = el(
+    'button',
+    {
+      class: 'btn icon',
+      'aria-label': 'toggle contrast grid',
+      title: 'contrast grid',
+      onclick: toggleGrid,
+    },
+    ['▦'],
+  );
   const curvesBtn = el(
     'button',
-    { class: 'btn icon', 'aria-label': 'toggle curves', title: 'curve controls' },
+    {
+      class: 'btn icon',
+      'aria-label': 'toggle curves',
+      'aria-expanded': 'false',
+      title: 'curve controls',
+    },
     ['⚙'],
   );
   const removeBtn = el(
@@ -493,6 +536,7 @@ function buildCard(fi: number): Card {
     nameInput,
     el('span', { class: 'spacer' }),
     badge,
+    gridBtn,
     curvesBtn,
     removeBtn,
   ]);
@@ -514,7 +558,12 @@ function buildCard(fi: number): Card {
   const seedStepSel = el('select', {
     'aria-label': 'pin step',
     onchange: (e) => {
-      fam.seedStep = +(e.target as HTMLSelectElement).value;
+      const sel = e.target as HTMLSelectElement;
+      if (!accepts(edited({ seedStep: +sel.value }))) {
+        sel.value = String(Math.min(fam.seedStep, steps - 1));
+        return;
+      }
+      fam.seedStep = +sel.value;
       refreshSelf();
     },
   }) as HTMLSelectElement;
@@ -740,12 +789,18 @@ function buildCard(fi: number): Card {
     el('div', { class: 'curve-group' }, [el('span', { class: 'glab' }, ['hue']), tors.root]),
     el('div', { class: 'curve-group' }, [copyBtn]),
   ]);
-  curvesBtn.addEventListener('click', () => root.classList.toggle('open-curves'));
+  curvesBtn.addEventListener('click', () => {
+    const open = root.classList.toggle('open-curves');
+    curvesBtn.setAttribute('aria-expanded', String(open));
+  });
 
   const root = el('div', { class: 'fam' }, [head, controls, curves, strip, notesEl, gridHost]);
   root.dataset.mode = fam.mode;
 
   function setMode(m: Mode): void {
+    // "free hue" leaves the carried colors out, so the step count may have moved
+    // away from them by the time the family goes back to "from color".
+    if (!accepts(edited({ mode: m }))) return;
     fam.mode = m;
     segFromColor.className = m === 'seed' ? 'on' : '';
     segFreeHue.className = m === 'free' ? 'on' : '';
@@ -790,10 +845,7 @@ function buildCard(fi: number): Card {
               (breaks.has(s.name) ? ' nonmono' : ''),
             style: `background:${s.hex};color:${ink}`,
             title: `${s.colorName ? s.colorName + ' · ' : ''}${s.alias ? '{' + s.alias + '} · ' : ''}${s.name} · ${s.hex} · L ${s.oklch.l.toFixed(2)} C ${s.oklch.c.toFixed(3)} H ${s.oklch.h.toFixed(0)}${asked}`,
-            onclick: () => {
-              openGrid = openGrid === fi ? -1 : fi;
-              refreshAll();
-            },
+            onclick: toggleGrid,
           },
           [
             el('span', { class: 'n' }, [
@@ -818,6 +870,8 @@ function buildCard(fi: number): Card {
     notesEl.className = 'fam-notes' + (noteText ? '' : ' empty');
 
     gridHost.replaceChildren(openGrid === fi ? gridFor(family, region) : el('span'));
+    // Set here because opening one family's grid closes another's.
+    gridBtn.setAttribute('aria-expanded', String(openGrid === fi));
   }
 
   sync();
@@ -873,19 +927,21 @@ function gridFor(family: Family, region: { light: number[]; dark: number[] }): H
 function addFamily(): void {
   families.push(
     mkFamily({
-      name: `family ${families.length + 1}`,
+      name: newFamilyName(families),
       seed: '#3b82f6',
       seedStep: Math.min(6, steps - 1),
     }),
   );
   openGrid = -1;
   remountFamilies();
+  scheduleSave();
 }
 function removeFamily(fi: number): void {
   families.splice(fi, 1);
   if (openGrid === fi) openGrid = -1;
   else if (openGrid > fi) openGrid -= 1;
   remountFamilies();
+  scheduleSave();
 }
 function copyCurvesToAll(fi: number): void {
   const src = families[fi]!;
@@ -901,6 +957,7 @@ function copyCurvesToAll(fi: number): void {
     f.hueTorsion = src.hueTorsion;
   }
   remountFamilies();
+  scheduleSave();
 }
 
 // ---- export panel ----
@@ -933,6 +990,8 @@ function showTokens(): void {
 }
 function renderExport(): void {
   const json = tokensJson();
+  // What tokensJson could not make is a sentence, and not a file to hand on.
+  const refused = json.startsWith('//');
 
   const segHex = el(
     'button',
@@ -988,8 +1047,8 @@ function renderExport(): void {
         el('span', { class: 'title' }, ['export — ', el('b', {}, ['tokens.json'])]),
         el('span', { class: 'spacer' }),
         fmtSeg,
-        copyBtn,
-        downloadBtn,
+        refused ? null : copyBtn,
+        refused ? null : downloadBtn,
       ]),
       pre,
     ]),
@@ -1014,3 +1073,9 @@ function normalizeHex(hex: string): string {
 }
 
 mount();
+if (storedProblem) {
+  note(
+    `the stored session cannot be shown, and the first edit here replaces it. ${storedProblem}`,
+    'bad',
+  );
+}

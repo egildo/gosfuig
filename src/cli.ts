@@ -106,16 +106,30 @@ export function parseArgs(argv: string[]): Opts {
     help: false,
     errors: [],
   };
-  for (let i = 0; i < argv.length; i++) {
+  let i = 0;
+  /**
+   * The value after an option, or undefined with the usage error recorded.
+   *
+   * An option is not taken for a value: `-o $OUT --strict` with OUT unset would
+   * otherwise write to a directory called --strict and never check anything. It
+   * is left in place, so that it still counts as the option it is.
+   */
+  const valueOf = (option: string, what: string): string | undefined => {
+    const value = argv[i + 1];
+    if (value !== undefined && !value.startsWith('-')) i++;
+    if (value === undefined || value.startsWith('-') || value.trim() === '') {
+      o.errors.push(`gosfuig: ${option} needs ${what}`);
+      return undefined;
+    }
+    return value;
+  };
+  for (; i < argv.length; i++) {
     const a = argv[i];
     switch (a) {
       case '-o':
-      case '--out': {
-        const value = argv[++i];
-        if (value == null) o.errors.push(`gosfuig: ${a} needs a directory`);
-        else o.out = value;
+      case '--out':
+        o.out = valueOf(a, 'a directory') ?? o.out;
         break;
-      }
       case '--srgb':
         o.srgb = true;
         break;
@@ -125,21 +139,15 @@ export function parseArgs(argv: string[]): Opts {
       case '--emit-config':
         o.emitConfig = true;
         break;
-      case '--template': {
-        const value = argv[++i];
-        if (value == null) o.errors.push(`gosfuig: ${a} needs a name or a path`);
-        else o.template = value;
+      case '--template':
+        o.template = valueOf(a, 'a name or a path');
         break;
-      }
       case '--templates':
         o.listTemplates = true;
         break;
-      case '--emit-template': {
-        const value = argv[++i];
-        if (value == null) o.errors.push(`gosfuig: ${a} needs a name for the template`);
-        else o.emitTemplate = value;
+      case '--emit-template':
+        o.emitTemplate = valueOf(a, 'a name for the template');
         break;
-      }
       case '--strict':
         o.strict = true;
         break;
@@ -148,8 +156,9 @@ export function parseArgs(argv: string[]): Opts {
         o.help = true;
         break;
       default:
-        if (a && !a.startsWith('-')) o.config = a;
-        else o.errors.push(`gosfuig: unknown option "${a}"`);
+        if (!a || a.startsWith('-')) o.errors.push(`gosfuig: unknown option "${a}"`);
+        else if (o.config === undefined) o.config = a;
+        else o.errors.push(`gosfuig: one config at a time, got "${o.config}" and "${a}"`);
     }
   }
   return o;
@@ -221,7 +230,7 @@ export function loadTemplate(nameOrPath: string): Template {
  * Run the CLI and return a process exit code.
  *   0 — success
  *   1 — a thrown error, or --strict with at least one failing family
- *   2 — usage error (no config, unknown option)
+ *   2 — usage error (no config or more than one, unknown option, missing value)
  */
 export async function runCli(argv: string[], io: CliIO = consoleIO): Promise<number> {
   const opts = parseArgs(argv);

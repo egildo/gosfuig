@@ -26,6 +26,7 @@ import {
   fromConfig,
   mkFamily,
   defaultFamilies,
+  newFamilyName,
   toSpec,
   STUDIO_OWNER,
   type StudioSession,
@@ -227,6 +228,13 @@ describe('--emit-config is off unless asked', () => {
 });
 
 describe('the studio spec bridge', () => {
+  it('names a new family so that no other holds the name', () => {
+    const families = [mkFamily({ name: 'blue' }), mkFamily({ name: 'family 3' })];
+    // Counting alone gives "family 3" again, which the export refuses.
+    expect(newFamilyName(families)).toBe('family 4');
+    expect(newFamilyName(defaultFamilies())).toBe('family 7');
+  });
+
   it('emits pure data — nothing in a spec is a function', () => {
     const walk = (v: unknown): void => {
       expect(typeof v).not.toBe('function');

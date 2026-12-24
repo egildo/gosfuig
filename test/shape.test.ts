@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { slugify, shapeEntries, resolveShape } from '../src/export/shape.js';
@@ -46,6 +46,12 @@ describe('slugify', () => {
     expect(slugify('signal blue', 'kebab', '/')).toBe('signal/blue');
     for (const sep of ['.', '{', '-}-'])
       expect(() => slugify('signal blue', 'kebab', sep)).toThrow();
+  });
+
+  it('refuses "__proto__", the one name a plain object cannot carry', () => {
+    expect(() => slugify('__proto__', 'none')).toThrow(/__proto__/);
+    // Every other style splits it into words.
+    expect(slugify('__proto__')).toBe('proto');
   });
 
   it('never returns an empty segment', () => {
@@ -103,16 +109,67 @@ describe('shapeEntries', () => {
     ).toThrow(/collision/);
   });
 
+  it('refuses two groups of one name, and says that is the problem', () => {
+    // The source names are equal too, which used to read as the same token twice.
+    expect(() =>
+      shapeEntries([
+        { group: 'blue', step: '500', value: 1 },
+        { group: 'blue', step: '500', value: 2 },
+      ]),
+    ).toThrow(/two families are both named "blue"/);
+  });
+
+  it('compares the joined key when flattening, since that is what is written', () => {
+    const inputs = [
+      { group: 'blue', step: '100', value: 1 },
+      { group: 'blue soft', step: '50', value: 2 },
+    ];
+    const steps = { '100': 'soft 50' };
+    expect(() => shapeEntries(inputs, { flatten: true, steps })).toThrow(
+      /"blue\.100" and "blue soft\.50" both emit as "blue-soft-50"/,
+    );
+    // Nested, the two are blue.soft-50 and blue-soft.50.
+    expect(shapeEntries(inputs, { steps })).toHaveLength(2);
+  });
+
   it('does not report a collision for a family repeating its own steps', () => {
     expect(() => shapeEntries(inputs)).not.toThrow();
   });
 });
 
 describe('toW3CTokens shaping', () => {
+  it('refuses two families of one name rather than writing one over the other', () => {
+    expect(() => toW3CTokens(palette('blue', 'blue'))).toThrow(/both named "blue"/);
+  });
+
   it('kebab-cases family names by default — the studio bug, fixed', () => {
     const out = toW3CTokens(palette('signal blue'));
     expect(Object.keys(out)).toEqual(['signal-blue']);
     expect((out['signal-blue'] as any).$type).toBe('color');
+  });
+
+  it('emits a name that every object inherits like any other name', () => {
+    // Looked up without hasOwn, "constructor" found the global Object: the ramp
+    // was written onto it, and the file came out as {}.
+    const p = resolvePalette({
+      families: [
+        {
+          name: 'constructor',
+          hue: 259,
+          steps: 2,
+          colors: [{ value: '#1d4ed8', alias: 'valueOf' }],
+        },
+      ],
+    });
+    const out = toW3CTokens(p, {
+      prefix: 'constructor',
+      slug: 'none',
+      groups: { blue: 'brand' },
+      steps: { '50': 'constructor' },
+    }) as any;
+    const text = JSON.parse(JSON.stringify(out));
+    expect(Object.keys(text)).toEqual(['constructor', 'valueOf']);
+    expect(Object.keys(text.constructor.constructor)).toEqual(['950', '$type', 'constructor']);
   });
 
   it('nests under a prefix, keeping $type on the group that holds tokens', () => {
@@ -242,5 +299,19 @@ describe('the CLI applies the config export block', () => {
     const io = captureIO();
     expect(await runCli([cfg, '-o', join(dir, 'out'), '--no-dashboard'], io)).toBe(1);
     expect(io.err.join('\n')).toMatch(/collision/);
+  });
+
+  it('exits 1 and writes nothing when two families share a name', async () => {
+    const cfg = write({
+      families: [
+        { name: 'blue', hue: 259, steps: 2 },
+        { name: 'blue', hue: 20, steps: 3 },
+      ],
+    });
+    const io = captureIO();
+    const out = join(dir, 'out');
+    expect(await runCli([cfg, '-o', out, '--no-dashboard'], io)).toBe(1);
+    expect(io.err.join('\n')).toMatch(/both named "blue"/);
+    expect(existsSync(out)).toBe(false);
   });
 });

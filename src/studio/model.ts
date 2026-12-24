@@ -11,13 +11,15 @@
  * definition. They ride along under `$extensions["gosfuig.studio"]`, which the
  * CLI reads past without caring — so one file serves both, losslessly.
  */
-import { seedFamily, type FamilySpec, type NamedColor } from '../family.js';
+import { resolveFamily, seedFamily, type FamilySpec, type NamedColor } from '../family.js';
 import { type CurveSpec, isCurveSpec } from '../curves.js';
-import { makeScale } from '../naming.js';
+import { makeScale, stepKeyIndex } from '../naming.js';
 import { parse, toHex } from '../color/oklch.js';
-import { readExtension, withExtension } from '../config.js';
-import type { PaletteSpec } from '../palette.js';
-import type { W3CExportOptions } from '../export/w3c.js';
+import { parsePaletteSpec } from '../spec.js';
+import { parseConfig, readExtension, stringifyConfig, withExtension } from '../config.js';
+import type { Template } from '../template.js';
+import { resolvePalette, type PaletteSpec } from '../palette.js';
+import { toW3CTokens, type W3CExportOptions } from '../export/w3c.js';
 
 export type Mode = 'seed' | 'free';
 
@@ -68,6 +70,9 @@ export function mkFamily(over: Partial<FamilyState> = {}): FamilyState {
 
 export const DEFAULT_STEPS = 12;
 
+/** The palette's name until a config gives one. */
+export const DEFAULT_NAME = 'gosfuig studio';
+
 export function defaultFamilies(): FamilyState[] {
   return [
     mkFamily({ name: 'signal blue', seed: '#1d4ed8', seedStep: 8 }),
@@ -77,6 +82,13 @@ export function defaultFamilies(): FamilyState[] {
     mkFamily({ name: 'ember amber', seed: '#c26300', seedStep: 6 }),
     mkFamily({ name: 'slate', seed: '#5b6270', seedStep: 6, chroma: 0.02 }),
   ];
+}
+
+/** A name for a new family that no other holds: the export refuses two of one name. */
+export function newFamilyName(families: FamilyState[]): string {
+  let n = families.length + 1;
+  while (families.some((f) => f.name === `family ${n}`)) n++;
+  return `family ${n}`;
 }
 
 // ---- studio state -> library spec ----
@@ -132,10 +144,66 @@ export interface StudioSession {
    * author declared, so it rides along.
    */
   export?: W3CExportOptions;
+  /** The palette's name. Only the stored session carries it: a file has its own. */
+  name?: string;
+}
+
+/**
+ * Why the engine cannot hold this session, or null when it can.
+ *
+ * Asked before a session replaces another, because a carried color keeps the
+ * step its config named: a new step count may not have that step, and a pin may
+ * land on it. Family names are left out. A rename is stored half typed, and
+ * refusing the session for it would cost the work it holds; the save and the
+ * export are where a name is refused.
+ */
+export function sessionProblem(session: StudioSession): string | null {
+  try {
+    makeScale(session.steps); // toSpec would refuse it too, but only with a family to build
+    parsePaletteSpec({
+      families: session.families.map((f) => ({ ...toSpec(f, session.steps), name: 'x' })),
+      export: session.export,
+    });
+    return null;
+  } catch (err) {
+    const message = (err as Error).message;
+    // What to do comes first, since the note is three lines high.
+    return /\.colors\[\d+\]\.step: /.test(message)
+      ? `The studio edits one color per family. Change another color's step in the config file.\n${message}`
+      : message;
+  }
+}
+
+/**
+ * A copy of the session with a template's policy written into every family, so
+ * a template the session cannot take leaves the session as it was.
+ */
+export function withTemplate(session: StudioSession, t: Template): StudioSession {
+  const families = session.families.map((family) => {
+    const f = { ...family };
+    if (t.lightness?.kind === 'ramp') {
+      f.lightMax = t.lightness.max;
+      f.lightMin = t.lightness.min;
+      f.gamma = t.lightness.gamma ?? 1;
+      f.sCurve = t.lightness.sCurve ?? 0;
+    }
+    if (t.chroma !== undefined && typeof t.chroma !== 'number' && t.chroma.kind === 'bump') {
+      f.chroma = t.chroma.peak;
+      f.tPeak = t.chroma.tPeak ?? f.tPeak;
+      f.chromaLight = t.chroma.light ?? f.chromaLight;
+      f.chromaDark = t.chroma.dark ?? f.chromaDark;
+      f.chromaAuto = false;
+    } else if (typeof t.chroma === 'number') {
+      f.chroma = t.chroma;
+      f.chromaAuto = false;
+    }
+    return f;
+  });
+  return { steps: t.steps ?? session.steps, families, export: t.export ?? session.export };
 }
 
 /** A studio session as a config file: a real PaletteSpec, plus authoring intent. */
-export function toConfig(session: StudioSession, name = 'gosfuig studio'): PaletteSpec {
+export function toConfig(session: StudioSession, name = DEFAULT_NAME): PaletteSpec {
   const spec: PaletteSpec = {
     name,
     families: session.families.map((f) => toSpec(f, session.steps)),
@@ -145,14 +213,26 @@ export function toConfig(session: StudioSession, name = 'gosfuig studio'): Palet
 }
 
 /**
+ * The text of the file a save writes. Throws, in the engine's words, when the
+ * command line would refuse that file, since the note after a save says to run it.
+ */
+export function savedConfig(session: StudioSession, name?: string): string {
+  const text = stringifyConfig(toConfig(session, name));
+  const spec = parseConfig(text);
+  toW3CTokens(resolvePalette(spec), spec.export); // the export is what refuses two names that meet
+  return text;
+}
+
+/**
  * Read a config back into studio state.
  *
- * When the file carries our extension the session is restored exactly. When it
- * doesn't — a hand-written config, or one from the CLI — the state is
- * reconstructed from the spec itself. That reconstruction is faithful in color
- * (the same ramps resolve) but not necessarily in authoring shape: a family
- * pinned by a lock comes back as "from color", and a hue torsion authored on a
- * seed family comes back centered rather than pivoted on the seed's step.
+ * When the file carries our extension the session is restored from it, and
+ * `families` is not read. When it doesn't — a hand-written config, or one from
+ * the CLI — the state is rebuilt from the spec, as far as the controls can hold
+ * it. A family with a color comes back as "from color", with its hue read from
+ * its first color and not from `hue`. Every family takes the first one's step
+ * count. A curve the sliders cannot hold is replaced by the default. So the
+ * ramps can differ from the ones the CLI gives.
  */
 export function fromConfig(spec: PaletteSpec): StudioSession {
   const restored = readExtension<StudioSession>(spec, STUDIO_OWNER);
@@ -229,15 +309,18 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
 
   if (declared.length > 0) {
     const [first, ...rest] = declared;
-    const key = String(first!.step ?? '');
-    const idx = scale.names.includes(key) ? scale.indexOf(key) : Number(key);
     state.mode = 'seed';
     state.seed = toHex(parse(first!.value));
     if (first!.name !== undefined) state.seedName = first!.name;
     if (first!.alias !== undefined) state.seedAlias = first!.alias;
-    // No step, or an unusable one: let the engine place it by lightness, which
-    // is what `seedStep` on a fresh family already means.
-    if (Number.isInteger(idx) && idx >= 0 && idx < scale.count) state.seedStep = idx;
+    // With no step the engine places the color by lightness, so the pin goes
+    // where it puts it on the studio's scale. A step this family's scale does
+    // not have keeps the default pin.
+    const idx =
+      first!.step === undefined
+        ? placedIndex(fs, declared, steps)
+        : stepKeyIndex(first!.step, scale);
+    if (idx !== null && idx >= 0) state.seedStep = idx;
     // The studio edits one color per family. Anything else the config declared
     // is carried verbatim so re-exporting does not silently drop it.
     if (rest.length > 0) state.carriedColors = rest;
@@ -246,6 +329,24 @@ function stateFromSpec(fs: FamilySpec, steps: number): FamilyState {
   }
 
   return state;
+}
+
+/**
+ * Where the engine puts the first color on a scale of `steps`, or -1.
+ *
+ * Only that color is given a name here, to tell it from another of the same
+ * hex. A color whose step the scale does not have is left out, since the engine
+ * would throw on it: `sessionProblem` is what refuses it, and says where it is.
+ */
+function placedIndex(fs: FamilySpec, [first, ...rest]: NamedColor[], steps: number): number {
+  const scale = makeScale(steps);
+  const others = rest.filter((c) => c.step === undefined || stepKeyIndex(c.step, scale) !== null);
+  const colors = [
+    { value: first!.value, name: 'first' },
+    ...others.map(({ value, step }) => ({ value, step })),
+  ];
+  const { swatches } = resolveFamily({ ...fs, steps, colors, locks: undefined });
+  return swatches.findIndex((s) => s.colorName !== undefined);
 }
 
 // ---- session persistence ----
@@ -268,7 +369,12 @@ export function loadSession(): StudioSession | null {
     if (!text) return null;
     const parsed: unknown = JSON.parse(text);
     if (!isSession(parsed)) return null;
-    return { steps: parsed.steps, families: parsed.families.map((f) => mkFamily(f)) };
+    return {
+      steps: parsed.steps,
+      families: parsed.families.map((f) => mkFamily(f)),
+      ...(parsed.export ? { export: parsed.export } : {}),
+      ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
+    };
   } catch {
     return null;
   }

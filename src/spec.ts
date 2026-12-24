@@ -16,7 +16,7 @@
 import { CURVE_KINDS, type CurveSpec } from './curves.js';
 import { SLUG_STYLES } from './export/shape.js';
 import { ALIAS_MODES } from './export/w3c.js';
-import { makeScale, MAX_STEPS, STEP_COUNT, type Scale } from './naming.js';
+import { makeScale, stepKeyIndex, MAX_STEPS, STEP_COUNT, type Scale } from './naming.js';
 import { parse } from './color/oklch.js';
 import type { FamilySpec } from './family.js';
 import type { PaletteSpec } from './palette.js';
@@ -50,6 +50,10 @@ const FAMILY_KEYS = [
   '$extensions',
 ];
 const NAMED_COLOR_KEYS = ['name', 'alias', 'value', 'step'];
+/** `mode` and `alpha` are culori's, whose own objects a module config may pass. */
+const OKLCH_KEYS = ['l', 'c', 'h', 'mode', 'alpha'];
+/** How far past 0..1 a lightness may sit as float noise: culori's white is a hair over 1. */
+const LIGHTNESS_EPSILON = 1e-6;
 const PALETTE_KEYS = ['name', 'families', 'export', '$version', '$extensions'];
 
 const EXPORT_KEYS = [
@@ -79,7 +83,7 @@ function validateCurveSpec(input: unknown, path: string, errors: SpecError[]): v
     return;
   }
   const kind = input.kind;
-  if (typeof kind !== 'string' || !(kind in CURVE_FIELDS)) {
+  if (typeof kind !== 'string' || !Object.hasOwn(CURVE_FIELDS, kind)) {
     errors.push({
       path: `${path}.kind`,
       message:
@@ -144,13 +148,12 @@ function validateNumberOrCurve(
  * and `locks` alike, and whether the step is written as a name or an index.
  */
 function claimStep(
-  key: string,
+  index: number,
   scale: Scale,
   claimed: Map<number, string>,
   at: string,
   errors: SpecError[],
 ): void {
-  const index = scale.names.includes(key) ? scale.indexOf(key) : Number(key);
   const clash = claimed.get(index);
   if (clash !== undefined) {
     errors.push({
@@ -175,15 +178,15 @@ function validateLocks(
   }
   for (const [key, value] of Object.entries(locks)) {
     if (scale) {
-      const known = scale.names.includes(key) || isStepIndex(key, scale.count);
-      if (!known) {
+      const index = stepKeyIndex(key, scale);
+      if (index === null) {
         errors.push({
           path: `${path}.${key}`,
           message: `not a step of this ${scale.count}-step scale (names: ${scale.names.join(', ')}; or an index 0..${scale.count - 1})`,
         });
         continue;
       }
-      claimStep(key, scale, claimed, `${path}.${key}`, errors);
+      claimStep(index, scale, claimed, `${path}.${key}`, errors);
     }
     validateColorValue(value, `${path}.${key}`, errors);
   }
@@ -222,14 +225,19 @@ function validateColors(
 
     // A missing step is legal — the engine places the color by lightness.
     if (color.step !== undefined && scale) {
-      const key = String(color.step);
-      if (!scale.names.includes(key) && !isStepIndex(key, scale.count)) {
+      const index = stepKeyIndex(color.step, scale);
+      if (index === null) {
+        // 500 for "500" is the easy slip in JSON, and the names alone hide it.
+        const hint =
+          typeof color.step === 'number' && scale.names.includes(String(color.step))
+            ? ` — a number is an index, so write it as "${color.step}"`
+            : '';
         errors.push({
           path: `${at}.step`,
-          message: `not a step of this ${scale.count}-step scale (names: ${scale.names.join(', ')}; or an index 0..${scale.count - 1})`,
+          message: `not a step of this ${scale.count}-step scale (names: ${scale.names.join(', ')}; or an index 0..${scale.count - 1})${hint}`,
         });
       } else {
-        claimStep(key, scale, claimed, `${at}.step`, errors);
+        claimStep(index, scale, claimed, `${at}.step`, errors);
       }
     }
 
@@ -250,6 +258,24 @@ function validateColorValue(value: unknown, path: string, errors: SpecError[]): 
       if (!isFiniteNumber(value[c]))
         errors.push({ path: `${path}.${c}`, message: `expected a finite number` });
     }
+    const { l, c, mode, alpha } = value;
+    if (isFiniteNumber(l) && (l < -LIGHTNESS_EPSILON || l > 1 + LIGHTNESS_EPSILON))
+      errors.push({ path: `${path}.l`, message: `expected a lightness from 0 to 1, got ${l}` });
+    if (isFiniteNumber(c) && c < 0)
+      errors.push({ path: `${path}.c`, message: `expected a number >= 0, got ${c}` });
+    if (mode !== undefined && mode !== 'oklch')
+      errors.push({ path: `${path}.mode`, message: `expected "oklch", got ${describe(mode)}` });
+    if (alpha !== undefined && !isFiniteNumber(alpha))
+      errors.push({ path: `${path}.alpha`, message: `expected a finite number` });
+    else if (alpha !== undefined && alpha < 1)
+      errors.push({
+        path: `${path}.alpha`,
+        message: `translucent (alpha ${alpha}), and a palette step is opaque. Give the color without alpha.`,
+      });
+    for (const key of Object.keys(value)) {
+      if (!OKLCH_KEYS.includes(key))
+        errors.push({ path: `${path}.${key}`, message: `unknown field (expected l, c, h)` });
+    }
     return;
   }
   if (typeof value !== 'string') {
@@ -266,11 +292,6 @@ function validateColorValue(value: unknown, path: string, errors: SpecError[]): 
     errors.push({ path, message: (err as Error).message.replace(/^gosfuig: /, '') });
   }
 }
-
-const isStepIndex = (key: string, count: number): boolean => {
-  const n = Number(key);
-  return Number.isInteger(n) && n >= 0 && n < count;
-};
 
 /** A record whose values are all strings — used by the group and step rename maps. */
 function validateStringMap(input: unknown, path: string, errors: SpecError[]): void {

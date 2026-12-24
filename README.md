@@ -77,7 +77,7 @@ gosfuig: invalid palette spec (3 problems)
   families[1].lightnes: unknown field (expected name, hue, chroma, lightness, steps, colors, locks, $extensions)
 ```
 
-Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. A colour with alpha below 1 is refused too: a step is opaque, and dropping the alpha would quietly deliver a different colour. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
+Unknown fields are errors, not warnings, so a typo fails loudly instead of silently resolving to the default. A colour with alpha below 1 is refused too: a step is opaque, and dropping the alpha would quietly deliver a different colour. The CSS keyword `none` counts as 0, in the alpha too. A colour written as an object, `{ "l": 0.55, "c": 0.18, "h": 259 }`, is held to the same rules, with `l` from 0 to 1 and `c` not negative. `validatePaletteSpec` / `validateFamilySpec` return `{ ok, value }` or `{ ok, errors }` if you would rather not catch.
 
 ### Named colours, and the path through them
 
@@ -96,12 +96,14 @@ A branding book says "our blue is `#1d4ed8`". It does not say "our blue is step 
 
 **Several per family is the normal case.** Brands routinely own a bright blue _and_ a deep navy; they become waypoints on one ramp rather than two unrelated families.
 
-**Omit `step` and the engine places the colour** where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
+**`step` is a name or an index.** A name is a string (`"500"`), and a number is always a 0-based index (`6`), so the number `500` is refused. A string of digits that names no step (`"6"`) is an index too.
 
-The path is routed in **all three axes**. This matters more than it sounds: routing only lightness — which is what gosfuig did until now — leaves a pinned colour as a _spike_. Its neighbours keep the curve's chroma and hue while it jumps to its own:
+**Omit `step` and the engine places the colour** on the free step where the ramp's own lightness already comes closest — the placement that pulls the curve least. `locks` still works as the terse form (`{ "700": "#1d4ed8" }`) and desugars into the same thing, without a name.
+
+The path is routed in **all three axes**. This matters more than it sounds: routing only lightness would leave a pinned colour as a _spike_. Its neighbours would keep the curve's chroma and hue while it jumps to its own. This is a family at hue 259 with `#1d4ed8` pinned at 700, both ways:
 
 ```
-                     before                    after
+             lightness only               all three axes
 step    C      H                  C      H
  500  0.138  259                0.206  263
  600  0.138  259                0.224  264
@@ -110,20 +112,22 @@ step    C      H                  C      H
  900  0.061  259                0.094  261
 ```
 
-Chroma towered at the pinned step and dropped off a cliff; with two colours of different hues the hue snapped away and back across a single step. Now the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
+With lightness only, chroma towers at the pinned step and drops off a cliff; with two colours of different hues, the hue would snap away and back across a single step. Routed in all three, the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
 
-One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped than before — the demo blue went from 1 clamped step to 7. The realized ramp is smoother and more colourful than it was; the engine simply now asks for more than sRGB can give in the light half. This is the strongest argument yet for expressing chroma relative to the per-hue cusp.
+One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped — 7 in this family, where routing lightness alone would clamp 1. The realized ramp is smoother and more colourful; the engine simply asks for more than sRGB can give in the light half.
 
 #### When colours disagree
 
 Routing hits every named colour exactly, so a conflict never shows up as a missed colour — it shows up as a **distorted ramp**. A colour pinned where its lightness doesn't belong drags the whole curve, and every other step pays for it. Each swatch records how far it pulled:
 
 ```
-  dragged: FAIL — worst 700 on 200 = 2.20 WCAG; 8 pair(s) below AA
-    ↳ "Signal Blue" (800) pulls the ramp lightness by +0.312 — it may belong on another step
-  wrong hue: FAIL — worst 700 on 200 = 4.10 WCAG
-    ↳ "House Teal" (700) pulls the ramp lightness by +0.051 and hue by -55° — it may belong on another step
+  dragged: FAIL — worst 700 on 200 = 2.20 WCAG (APCA 35); 8 pair(s) below AA: 700/25=2.98, …
+    ↳ …; "Signal Blue" (800) pulls the ramp lightness by +0.312 — it may belong on another step
+  wrong hue: FAIL — worst 700 on 200 = 4.10 WCAG (APCA 49); 1 pair(s) below AA: 700/200=4.10
+    ↳ …; "House Teal" (700) pulls the ramp lightness by +0.051 and hue by -55° — it may belong on another step
 ```
+
+Both families have hue 259. The first pins `#3b82f6` at 800, the second `#0d5c63` at 700, and `…` marks text left out here.
 
 Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
 
@@ -167,7 +171,7 @@ A template is the second pile. It is **not a second file format**: it resolves _
 gosfuig --templates                                    # list the built-ins
 gosfuig brand.json --template contrast                 # apply a house style
 gosfuig brand.json --template ./house.template.json    # or your own
-gosfuig brand.json --emit-template house               # save this one as a file
+gosfuig brand.json --emit-template house               # save this one as out/house.template.json
 gosfuig brand.json --template contrast --emit-config   # freeze it in
 ```
 
@@ -185,14 +189,13 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 ```json
 {
   "name": "house",
-  "description": "our style",
   "steps": 12,
   "lightness": { "kind": "ramp", "max": 0.985, "min": 0.15, "gamma": 1, "sCurve": 0.3 },
   "export": { "prefix": "color" }
 }
 ```
 
-The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state. The curve and the step count come from one family: the first that states a lightness, or the first of all when none does. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -200,6 +203,8 @@ The whole format is six fields — `name`, `description`, `steps`, `lightness`, 
 | `contrast` | stronger S-curve, for palettes that must clear AA with room to spare |
 | `flat`     | linear lightness, evenly spaced steps, tighter contrast              |
 | `fine`     | 16 steps on a wider range                                            |
+
+`flat` gives up contrast for its even steps: a family with only a hue fails [the contract](#the-contract) under it, with 700 on 200 between 4.01 and 4.27 depending on the hue.
 
 So a new brand is a short file — house style, plus the colours you own:
 
@@ -218,7 +223,7 @@ So a new brand is a short file — house style, plus the colours you own:
 
 ```
 gosfuig: invalid palette spec (1 problem)
-  families[0].colors[0].step: not a step of this 16-step scale (names: 50, 100, 150, …)
+  families[0].colors[0].step: not a step of this 16-step scale (names: 50, 100, 150, 250, …, 950; or an index 0..15)
 ```
 
 A colour that leaves placement to the engine has no such problem, which is a good reason to omit `step` when you want a config that travels across house styles.
@@ -248,9 +253,9 @@ All twelve pass the contract, all twelve ramps stay monotone, and every brand co
 
 **A deliberately placed colour costs its curve, and the report says so.** Because the steps are chosen rather than fitted, several colours sit well away from where their lightness curve would have put them — La Maddalena Blue pulls its ramp by 0.271. That is an authoring decision, not a defect: the ramps stay monotone and pass. The strain report exists so the cost is visible rather than silent.
 
-**"Chroma clamped" does not mean "bad ramp".** Yellow and lime clamp at most steps, because those hues hold roughly 0.098 where purple holds 0.238 — a factor of 2.4, measured at the lightness the chroma bump peaks at. The delivered ramps ride the gamut ceiling smoothly and look right; what is wrong is the _request_, which asks for a chroma that hue never had. No per-family constant fixes it, because the routing residual is linear in step index and knows nothing about the gamut. This is the clearest argument for expressing chroma as a fraction of the cusp rather than an absolute.
+**"Chroma clamped" does not mean "bad ramp".** Yellow and lime clamp at most steps, because those hues hold roughly 0.098 and 0.108 where purple holds 0.238, measured at L 0.473, the lightness at which the template's chroma bump peaks. The delivered ramps ride the gamut ceiling smoothly and look right; what is wrong is the _request_, which asks for a chroma that hue never had. No per-family constant fixes it, because the routing residual is linear in step index and knows nothing about the gamut. This is the clearest argument for expressing chroma as a fraction of the cusp rather than an absolute.
 
-> Because every family here states its own curves, `applyTemplate` finds no gaps to fill and `sardegna.template.json` contributes only its `export` block. That is the studio/CLI asymmetry above, landing in practice.
+> Because every family here states its own curves, and the template's 12 steps are the default anyway, `sardegna.template.json` contributes only its `export` block. That is the studio/CLI asymmetry above, landing in practice.
 
 ### Seed-driven families
 
@@ -266,19 +271,17 @@ seedFamily({
 });
 ```
 
-`seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array.
+`seedFamily` returns a `FamilySpec`, so it drops straight into a palette's `families` array. `colorName` and `colorAlias` give the seed a name and an [alias](#aliases), and `lightness` and `chroma` set those curves yourself.
 
 Two seeds get special treatment. A gray, black or white seed has no hue, so it makes a neutral family with no chroma at any step. A light, vivid seed near the light end, where the chroma bump is nearly flat, would need an absurd peak to pass through it; the peak is capped at the most chroma sRGB holds at the seed's hue, and the routing makes up the rest at the seed's step.
 
 ### Step scales
 
-The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`; names for non-default counts are generated on a `50…950` ladder, which names at most 91 steps uniquely, so more are refused. `makeScale(n)` exposes a scale directly.
+The default scale is 12 steps (`25`, `50`, `100` … `950`). Any family can pick a different count via `steps`, from 2 to 91; names for non-default counts are generated on a `50…950` ladder, which cannot name more than 91 steps uniquely. `makeScale(n)` exposes a scale directly.
 
 ### Fidelity: what the engine could not deliver
 
-sRGB does not hold the same chroma at every hue. Magenta reaches C 0.309, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine used to reduce it and hand back the result as though it were what you requested.
-
-Now every swatch keeps both:
+sRGB does not hold the same chroma at every hue. Magenta reaches C 0.322, cyan only 0.150 — a factor of two — so a chroma your spec asks for is often simply unreachable. The engine reduces it, and every swatch keeps both the request and the result:
 
 ```ts
 s.oklch; // what you got — displayable
@@ -287,21 +290,22 @@ s.clamped; // true when chroma had to be reduced
 chromaLoss(s); // how much
 ```
 
-and the family lists `clampedSteps` alongside the `monotoneBreaks` it already computed. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
+and the family lists `clampedSteps` alongside `monotoneBreaks`, the steps where lightness stops decreasing. All three front-ends surface it: the CLI prints a note under each family, the dashboard marks the swatch with `~` and outlines a non-monotone step, and the studio does the same with the request in the tooltip. For `{ "name": "cyan", "hue": 200, "chroma": 0.16 }` the CLI prints:
 
 ```
-cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
-  ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078
-    (sRGB cannot hold this chroma at this hue)
+  cyan: PASS — worst 700 on 200 = 4.93 WCAG (APCA 52)
+    ↳ chroma clamped at 7 step(s) [400, 500, 600, 700, 800, 900, 950] — worst 600: 0.158 → 0.078 (sRGB cannot hold this chroma at this hue)
 ```
 
 `summarizeNotes` ranks by `MINOR_CHROMA_LOSS` (0.01) so a float-level difference doesn't read like a real one; the underlying data is exact regardless.
 
-> **Known defect, deliberately not fixed here.** With the shipped defaults the lightest step clamps at **49 of 72 hues**, by up to 0.0157: `defaultChroma`'s floor of C 0.025 sits above what L 0.98 — `defaultLightness`'s `max` — can hold, which is only 0.0093–0.0705 depending on hue. The fix is to the defaults (a floor near 0.009, or a `lightMax` near 0.95 where 0.0236 is reachable), and it would move the lightest step of every existing palette. It is pinned by a characterization test rather than papered over.
+> **Known defect, deliberately not fixed here.** With the shipped defaults the lightest step clamps at **49 of 72 hues**, by up to 0.0157: `defaultChroma`'s floor of C 0.025 sits above what L 0.98 — `defaultLightness`'s `max` — can hold, which is only 0.0093–0.113 depending on hue. The fix is to the defaults (a floor near 0.009, or a `lightMax` near 0.95 where 0.0236 is reachable), and it would move the lightest step of every existing palette. It is pinned by a characterization test rather than papered over.
 
 ### The contract
 
 The accessibility contract is: the **darkest K** steps, used as foreground text, must clear **WCAG AA (≥ 4.5)** on the **lightest K** steps, with `K = round(N/3)` (the familiar lightest-4 / darkest-4 at N=12). `checkContract` reports pass/fail, the worst pair, and every failing pair — it never mutates the palette. Locks are sacred: if a pinned brand color can't meet AA at its step, gosfuig tells you which pairs fail and by how much rather than "fixing" it.
+
+With the default curves the contract holds at 12 steps for every hue the tests try, one every 5°. It does not hold at every step count: of the counts up to 24, families of 8, 11, 14, 15, 17, 18 and 20 to 24 steps fail at some hue. Check the report when you change `steps`.
 
 ### Export
 
@@ -310,7 +314,7 @@ toW3CTokens(palette); // OKLCH components + hex fallback (default)
 toW3CTokens(palette, { colorSpace: 'srgb' }); // sRGB components (0..1) + hex fallback
 ```
 
-Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`.
+Either way a token's `$value` is the DTCG color object, `{ colorSpace, components, hex }`, with every component in its DTCG range. `hexFallback: false` drops the `hex`. `precision` is the number of decimals a component is rounded to, 4 by default; an OKLCH hue always keeps 2.
 
 #### Shaping the emitted tree
 
@@ -338,14 +342,17 @@ What the tokens are **called** and how they **nest** is separate from what they 
 | `flatten`   | one level of joined keys (`color-brand-500`) instead of nested groups   |
 | `separator` | joiner for `flatten`, and for the `kebab` style. Default `-`            |
 
-**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`).
+`colorSpace`, `hexFallback` and `precision` go in the same block, and so does [`aliases`](#aliases).
+
+**Names are made safe by default.** The default `kebab` style is what turns a family called `signal blue` into `signal-blue` — a group key with a space in it is legal DTCG but breaks CSS variable names, Tailwind keys and Figma variable paths. `slug: "none"` preserves your spacing and case, but still replaces `.`, `{` and `}` with the separator, since those break `{group.token}` reference resolution. For the same reason a separator containing one of them is refused, and so is a name that would emit starting with `$`, which DTCG keeps for its own properties (`$value`, `$type`). `slug: "none"` also refuses `__proto__`, which a plain object cannot hold as a key.
 
 **Collisions are refused, never silently merged.** If two families would emit the same name, the export fails and says which two:
 
 ```
-gosfuig: token name collision — "signal blue.25" and "Signal-Blue.25" both emit as
-"signal-blue-25". Rename one, or use a different slug style.
+gosfuig: token name collision — "signal blue.25" and "Signal-Blue.25" both emit as "signal-blue-25". Rename one, or use a different slug style.
 ```
+
+Two families with the same name are refused too, and under `flatten` the joined key is what must be unique.
 
 CLI flags override the config block, since a flag is the more specific instruction — so `--srgb` wins over `"colorSpace": "oklch"`.
 
@@ -357,56 +364,67 @@ CLI flags override the config block, since a flag is the more specific instructi
 gosfuig <config> [options]
 ```
 
-Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located.
+Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory, `out/` unless `-o` names another. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. An export that is refused, as for a [name collision](#shaping-the-emitted-tree), exits 1 too, and writes nothing.
+
+A usage error exits 2 and writes nothing: no config, more than one config, an unknown option, or an option without its value. A word that starts with `-` is never read as a value, so write a directory called `-name` as `./-name`.
 
 ```sh
 gosfuig palette.config.mjs -o tokens        # emit to ./tokens
 gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
 gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
-gosfuig palette.config.mjs --emit-config    # also freeze the spec to palette.config.json
+gosfuig palette.config.mjs --emit-config    # also freeze the spec to out/palette.config.json
 gosfuig --templates                         # list the built-in house styles
 gosfuig brand.json --template contrast      # apply one
-gosfuig brand.json --emit-template house    # save this palette's house style
+gosfuig brand.json --emit-template house    # save its house style to out/house.template.json
 ```
 
 ## The config file
 
-One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus two file-level fields:
+One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus three file-level fields:
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own.
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. When that block is there, the studio restores the session from it and does not read `families`. So a family you edit by hand in such a file changes for the CLI but not in the studio, and the next save writes over the edit. Delete the `gosfuig.studio` block first.
 
 ```sh
 # studio → save config ↓ → palette.config.json
 gosfuig palette.config.json -o tokens --strict
 ```
 
-A config with no studio extension still loads into the studio; the state is reconstructed from the spec itself. That reconstruction is faithful in color but not always in authoring shape — a family pinned by a lone lock comes back as "from color", and a hue torsion authored on a seed family comes back centered rather than pivoted on the seed's step.
+A config with no studio extension still loads into the studio, which rebuilds its state from the spec. The ramps can then differ from the ones the CLI gives:
+
+- A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
+- The step count is palette-wide, so every family takes the first one's.
+- The sliders hold a `ramp` for lightness, a number or a `bump` for chroma, and a number, a `constant` or a `hueRamp` for hue. Any other curve is replaced by the studio's default.
 
 ## Studio
 
-An interactive browser front-end lives in `src/studio`.
+An interactive browser front-end lives in `src/studio`. It is not in the npm package, so run it from a clone:
 
 ```sh
 npm run dev          # dev server
 npm run studio:build # single-file HTML into dist-studio/
 ```
 
-Each family has a hue source — **from color** (a base-color picker drives the hue and, by default, the chroma) or **free hue** (a hue slider). A "from color" family also carries a **color name** and a **token alias**, so the brand fact and the token identifier are authored where you can see the ramp react. A per-family curves panel exposes lightness, chroma shape, and hue torsion; a palette-wide control sets the step count.
+Each family has a hue source — **from color** (a base-color picker drives the hue and, by default, the chroma) or **free hue** (a hue slider, with no pinned color). A "from color" family also carries a **color name** and a **token alias**, so the brand fact and the token identifier are authored where you can see the ramp react. A per-family curves panel exposes lightness, chroma shape, and hue torsion, and the ▦ button opens the family's contrast grid; a palette-wide control sets the step count, from 5 to 16.
 
-A sticky bar at the top holds everything you reach for repeatedly: the pass count, the **house style** picker, add family, save/load config, reset, and export tokens. It stays one row at every width and scrolls sideways rather than wrapping, because a sticky element that changes height makes the page jump.
+A sticky bar at the top holds everything you reach for repeatedly: the pass count, the **house style** picker, add family, save/load config, reset, and export tokens. The controls stay in one row at every width and scroll sideways rather than wrap, because a sticky element that changes height makes the page jump. A note under them says what a load, a save or a refused change did.
 
-Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. The session is also kept in `localStorage`, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+Config save/load uses the same `palette.config.json` the CLI takes, so a session hands off to CI directly. The export panel opens on sRGB, and its toggle takes the place of the config's `colorSpace`, while the CLI writes OKLCH unless told otherwise. When the export is refused, the panel shows the reason and offers no copy or download.
+
+**Save** refuses a session whose file the CLI would refuse, such as one with an unnamed family or with two families of one name, and a note says why. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
+
+The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file, and delete [the studio's block](#the-config-file) from it if there is one. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
 ## Development
 
 ```sh
-npm run typecheck   # tsc, no emit
-npm test            # vitest
-npm run check       # typecheck + test + lint
-npm run build       # emit the library to dist/
-npm run demo        # run examples/run.ts -> out/
+npm run typecheck     # tsc, no emit
+npm test              # vitest
+npm run check         # typecheck + test + lint
+npm run format:check  # prettier on the code, which CI runs too
+npm run build         # emit the library to dist/
+npm run demo          # run examples/run.ts -> out/
 ```
 
 ## License

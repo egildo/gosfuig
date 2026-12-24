@@ -69,6 +69,34 @@ describe('parseArgs', () => {
     expect(o.errors[0]).toContain('-o');
   });
 
+  it('does not take the next option for a missing value', () => {
+    // `-o $OUT --strict` with OUT unset used to write to a directory called
+    // --strict, and pass.
+    const o = parseArgs(['palette.json', '-o', '--strict']);
+    expect(o.errors).toEqual(['gosfuig: -o needs a directory']);
+    expect(o).toMatchObject({ out: 'out', strict: true });
+
+    expect(parseArgs(['-o', '--help']).help).toBe(true);
+    expect(parseArgs(['--template', '--nope']).errors).toHaveLength(2);
+    // A directory that really starts with a dash is still reachable.
+    expect(parseArgs(['-o', './-dir'])).toMatchObject({ out: './-dir', errors: [] });
+  });
+
+  it('refuses an empty value once, not as an unknown option too', () => {
+    for (const option of ['-o', '--out', '--template', '--emit-template'])
+      for (const value of ['', ' '])
+        expect(parseArgs(['p.json', option, value]).errors).toEqual([
+          expect.stringContaining(`${option} needs a`),
+        ]);
+  });
+
+  it('refuses a second config, naming both, since only one would be checked', () => {
+    const o = parseArgs(['fail.json', 'ok.json']);
+    expect(o.errors).toHaveLength(1);
+    expect(o.errors[0]).toContain('fail.json');
+    expect(o.errors[0]).toContain('ok.json');
+  });
+
   it('flags help for -h and --help', () => {
     expect(parseArgs(['-h']).help).toBe(true);
     expect(parseArgs(['--help']).help).toBe(true);
@@ -113,6 +141,13 @@ describe('runCli exit codes', () => {
     const io = captureIO();
     const code = await runCli([fixture('f.json', FAILING), '-o', join(dir, 'o'), '--strict'], io);
     expect(code).toBe(1);
+  });
+
+  it('returns 2 and writes nothing for two configs, rather than passing on the last', async () => {
+    const out = join(dir, 'o');
+    const configs = [fixture('f.json', FAILING), fixture('p.json', PASSING)];
+    expect(await runCli([...configs, '-o', out, '--strict'], captureIO())).toBe(2);
+    expect(existsSync(out)).toBe(false);
   });
 
   it('returns 0 for a passing palette under --strict', async () => {

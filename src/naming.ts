@@ -99,6 +99,27 @@ export function makeScale(count: number = STEP_COUNT): Scale {
   return { count, names, t, indexOf };
 }
 
+/**
+ * Read a step key from a config: a step name, or an index written as a number
+ * or as plain digits. Null when it is neither.
+ *
+ * A string that is a name is always the name, and a number is always an index.
+ * Past 50 steps the two ranges overlap: with 91, "50" is step 0 and 50 is the
+ * step named 550. One reader for the validator, the engine and the studio, so
+ * what validates is what resolves.
+ */
+export function stepKeyIndex(key: unknown, scale: Scale): number | null {
+  if (typeof key === 'string') {
+    const named = scale.names.indexOf(key);
+    if (named >= 0) return named;
+    if (!/^\d+$/.test(key)) return null;
+  } else if (typeof key !== 'number') {
+    return null;
+  }
+  const index = Number(key);
+  return Number.isInteger(index) && index >= 0 && index < scale.count ? index : null;
+}
+
 /** The default 12-step scale. */
 export const DEFAULT_SCALE = makeScale(STEP_COUNT);
 

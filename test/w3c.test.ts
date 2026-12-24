@@ -69,6 +69,15 @@ describe('toW3CTokens', () => {
   });
 });
 
+describe('a precision past what a float can scale', () => {
+  it('leaves the component as it is, instead of writing null', () => {
+    const at = (precision: number) =>
+      (toW3CTokens(palette, { precision }).blue as any)['500'].$value.components;
+    expect(at(400)).toEqual(at(20));
+    expect(at(309).every(Number.isFinite)).toBe(true);
+  });
+});
+
 describe('names DTCG reserves', () => {
   /** Every key of the emitted tree, at any depth, that is not a token's own property. */
   const names = (node: unknown): string[] =>

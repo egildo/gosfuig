@@ -21,7 +21,7 @@
  */
 import type { Palette } from '../palette.js';
 import type { Swatch } from '../family.js';
-import { toRgb255 } from '../color/oklch.js';
+import { round, toRgb255 } from '../color/oklch.js';
 import { shapeEntries, assemble, slugify, referenceFor, type TokenShape } from './shape.js';
 
 export interface W3CExportOptions extends TokenShape {
@@ -92,14 +92,14 @@ export function toW3CTokens(
       const key = slugify(s.alias, opts.slug ?? 'kebab', opts.separator ?? '-');
       const source = `${inputs[i]!.group}.${s.name}`;
 
-      if (key in out && !claimed.has(key)) {
+      if (Object.hasOwn(out, key) && !claimed.has(key)) {
         throw new Error(
           `gosfuig: alias "${s.alias}" emits as "${key}", which is already a token group. ` +
             `Rename the alias, or the family it collides with.`,
         );
       }
       const clash = claimed.get(key);
-      if (clash !== undefined && clash !== source) {
+      if (clash !== undefined) {
         throw new Error(
           `gosfuig: two colors both emit the alias "${key}" — ${clash} and ${source}. ` +
             `An alias must point at one color.`,
@@ -142,10 +142,5 @@ function token(
     },
   };
 }
-
-const round = (x: number, p: number) => {
-  const f = 10 ** p;
-  return Math.round(x * f) / f;
-};
 
 export type { TokenShape, SlugStyle } from './shape.js';

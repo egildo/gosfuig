@@ -8,7 +8,7 @@
  * curve's, visible as a bright step and a hue that snapped away and back.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveFamily, seedFamily, hueDelta } from '../src/family.js';
+import { resolveFamily, seedFamily, hueDelta, type FamilySpec } from '../src/family.js';
 import { parse, toHex, gamutClamp, isInGamut } from '../src/color/oklch.js';
 import { stringifyConfig, parseConfig } from '../src/config.js';
 import { validateFamilySpec } from '../src/spec.js';
@@ -185,6 +185,16 @@ describe('the ramp routes through its colours, in all three axes', () => {
     }
   });
 
+  it('routes a gray written with none like the same gray written with 0', () => {
+    // NaN chroma spread along the routed ramp: the family came out gray, and
+    // every component of it was written as null.
+    const hexes = (value: string) =>
+      resolveFamily({ name: 'b', hue: 259, colors: [{ value, step: '500' }] }).swatches.map(
+        (s) => s.hex,
+      );
+    expect(hexes('oklch(0.5 none 200)')).toEqual(hexes('oklch(0.5 0 200)'));
+  });
+
   it('returns to the base curve at the ends', () => {
     const fam = resolveFamily(spiky);
     const plain = resolveFamily({ name: 'blue', hue: 259 });
@@ -354,6 +364,45 @@ describe('named colours survive the studio', () => {
     expect(back.swatches.filter((s) => s.locked)).toHaveLength(2);
   });
 
+  it('pins a colour that names no step where the engine puts it', () => {
+    for (const steps of [undefined, 9]) {
+      for (const value of ['#0f7b4a', '#172554', '#dbeafe', '#808080']) {
+        const spec = { families: [{ name: 'b', hue: 150, steps, colors: [{ value }] }] };
+        const cli = resolveFamily(spec.families[0]!).swatches.find((s) => s.locked)!;
+        const session = fromConfig(parseConfig(stringifyConfig(spec)));
+        expect(session.families[0]!.seedStep, `${value} on ${steps ?? 12}`).toBe(cli.index);
+      }
+    }
+    // The studio has one step count, the first family's, so that is the scale
+    // the pin belongs to.
+    const navy = { name: 'b', hue: 259, colors: [{ value: '#172554' }] };
+    const mixed = fromConfig({
+      families: [
+        { name: 'a', hue: 1, steps: 9 },
+        { ...navy, steps: 16 },
+      ],
+    });
+    const on9 = resolveFamily({ ...navy, steps: 9 }).swatches.find((s) => s.locked)!;
+    expect(mixed.families[1]!.seedStep).toBe(on9.index);
+  });
+
+  it('pins that colour on its own step when another colour has the same hex', () => {
+    // Found by hex alone, the pin landed on 100, which the second colour holds,
+    // and the studio refused a file the CLI resolves.
+    const family = {
+      name: 'b',
+      hue: 259,
+      colors: [{ value: '#1d4ed8' }, { name: 'Twin', value: '#1d4ed8', step: '100' }],
+    };
+    const session = fromConfig(parseConfig(stringifyConfig({ families: [family] })));
+    const locked = (spec: FamilySpec) =>
+      resolveFamily(spec)
+        .swatches.filter((s) => s.locked)
+        .map((s) => s.name);
+    expect(locked(family)).toEqual(['100', '600']);
+    expect(locked(toSpec(session.families[0]!, session.steps))).toEqual(['100', '600']);
+  });
+
   it('still reads the terse lock form', () => {
     const spec = { families: [{ name: 'b', hue: 259, locks: { '700': '#1d4ed8' } }] };
     const state = fromConfig(parseConfig(stringifyConfig(spec))).families[0]!;
@@ -504,6 +553,50 @@ describe('conflicts between named colours', () => {
     expect(r.ok).toBe(false);
     if (!r.ok)
       expect(r.errors[0]!.message).toMatch(/step 700 is already claimed by family\.locks\./);
+  });
+
+  it('refuses a step the engine could not read, and says where', () => {
+    // Each of these used to validate. 500 then threw inside the engine, and the
+    // strings landed on whatever step Number() turned them into.
+    for (const step of [500, '', ' ', '0x5', '1e1', [], ['5']]) {
+      const r = validateFamilySpec({
+        name: 'b',
+        hue: 259,
+        colors: [{ value: '#1d4ed8', step }],
+      });
+      expect(r.ok, JSON.stringify(step)).toBe(false);
+      if (!r.ok) expect(r.errors.map((e) => e.path)).toEqual(['family.colors[0].step']);
+    }
+    const locks = validateFamilySpec({ name: 'b', hue: 259, locks: { '': '#1d4ed8' } });
+    expect(locks.ok).toBe(false);
+  });
+
+  it('tells a number that is a step name to be written as a string', () => {
+    const r = validateFamilySpec({
+      name: 'b',
+      hue: 259,
+      colors: [{ value: '#1d4ed8', step: 500 }],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toContain('write it as "500"');
+  });
+
+  it('claims the step the engine will use, on a scale where 50 and "50" differ', () => {
+    const family = (a: number | string, b: number | string) => ({
+      name: 'b',
+      hue: 259,
+      steps: 91,
+      colors: [
+        { value: '#1d4ed8', step: a },
+        { value: '#172554', step: b },
+      ],
+    });
+    // The number 50 is the step named 550, so these two are one step...
+    expect(validateFamilySpec(family(50, '550')).ok).toBe(false);
+    // ...and these are two.
+    expect(validateFamilySpec(family(50, '50')).ok).toBe(true);
+    const pinned = resolveFamily(family(50, '50')).swatches.filter((s) => s.locked);
+    expect(pinned.map((s) => s.name)).toEqual(['50', '550']);
   });
 
   it('refuses more colours than the family has steps', () => {

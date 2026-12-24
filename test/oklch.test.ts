@@ -43,6 +43,15 @@ describe('parse', () => {
     expect(o.h).toBeCloseTo(200, 1);
   });
 
+  it('reads the CSS keyword none as 0, in every component', () => {
+    expect(parse('oklch(0.5 none 200)')).toEqual({ l: 0.5, c: 0, h: 200 });
+    expect(parse('oklch(none 0.1 200)')).toEqual({ l: 0, c: 0.1, h: 200 });
+    expect(parse('oklch(0.5 0.1 none)')).toEqual({ l: 0.5, c: 0.1, h: 0 });
+    expect(parse('oklab(none 0.1 0.1)').l).toBe(0);
+    for (const c of ['oklch(none none none)', 'oklab(0.5 none 0.1)', 'oklab(0.5 0.1 none)'])
+      expect(Object.values(parse(c)).every(Number.isFinite)).toBe(true);
+  });
+
   it('passes an Oklch object through normalization', () => {
     expect(parse({ l: 0.5, c: 0.1, h: 120 })).toEqual({ l: 0.5, c: 0.1, h: 120 });
   });
@@ -59,6 +68,13 @@ describe('parse', () => {
     const r = validateFamilySpec({ name: 'b', hue: 259, locks: { '700': '#1d4ed880' } });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]!.message).toMatch(/^color "#1d4ed880" is translucent/);
+  });
+
+  it('refuses an alpha written none, which CSS reads as 0', () => {
+    for (const c of ['oklch(0.5 0.1 200 / none)', 'rgb(0 0 0 /none)', 'color(srgb 0 0 0 / none)'])
+      expect(() => parse(c)).toThrow(/is translucent \(alpha 0\)/);
+    // In any other component it leaves the color opaque.
+    expect(parse('oklch(0.5 0.1 none / 1)')).toEqual({ l: 0.5, c: 0.1, h: 0 });
   });
 
   it('normalizes hue into [0,360)', () => {
@@ -114,5 +130,9 @@ describe('output formats', () => {
 
   it('toCss emits oklch(L% C H)', () => {
     expect(toCss({ l: 0.5, c: 0.1, h: 200 })).toBe('oklch(50% 0.1 200)');
+  });
+
+  it('toCss leaves a chroma as it is past what a float can scale', () => {
+    expect(toCss({ l: 0.5, c: 0.1, h: 200 }, 400)).toBe('oklch(50% 0.1 200)');
   });
 });

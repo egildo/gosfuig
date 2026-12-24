@@ -34,13 +34,17 @@ export function parse(input: string | Oklch): Oklch {
   if (typeof input !== 'string') return normalize(input);
   const o = toOklch(input);
   if (!o) throw new Error(`gosfuig: cannot parse color "${input}"`);
-  if (o.alpha !== undefined && o.alpha < 1) {
+  // culori drops an alpha written `none`, as if the color stated no alpha at all.
+  // CSS reads it as 0. A slash stands nowhere else in a color that parsed.
+  const alpha = /\/\s*none/.test(input) ? 0 : (o.alpha ?? 1);
+  if (alpha < 1) {
     throw new Error(
-      `gosfuig: color "${input}" is translucent (alpha ${round(o.alpha, 3)}), ` +
+      `gosfuig: color "${input}" is translucent (alpha ${round(alpha, 3)}), ` +
         `and a palette step is opaque. Give the color without alpha.`,
     );
   }
-  return normalize({ l: o.l, c: o.c, h: o.h ?? 0 });
+  // culori leaves a component written `none` undefined, and CSS reads it as 0.
+  return normalize({ l: o.l ?? 0, c: o.c ?? 0, h: o.h ?? 0 });
 }
 
 /**
@@ -161,7 +165,9 @@ export function toCss(o: Oklch, precision = 4): string {
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const r255 = (x: number) => Math.round(clamp(x, 0, 1) * 255);
-const round = (x: number, p: number) => {
+/** Round to `p` decimals. */
+export const round = (x: number, p: number) => {
   const f = 10 ** p;
-  return Math.round(x * f) / f;
+  // Past about 300 decimals the scale overflows, and there is nothing to round.
+  return Number.isFinite(x * f) ? Math.round(x * f) / f : x;
 };
