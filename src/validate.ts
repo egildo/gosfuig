@@ -7,7 +7,7 @@
  * mutate the palette to "fix" it.
  */
 import { evaluate, type ContrastVerdict } from './color/contrast.js';
-import type { Family, Swatch } from './family.js';
+import { hueDelta, type Family, type Swatch } from './family.js';
 
 /** Indices of the 4 lightest (backgrounds) and 4 darkest (foregrounds) steps of the default 12-step scale. */
 export const LIGHTEST_4 = [0, 1, 2, 3];
@@ -113,7 +113,8 @@ export interface ColorStrain {
   lightness: number;
   /**
    * Degrees the hue was rotated to reach it. 0 for a color with less chroma than
-   * `MINOR_CHROMA_LOSS`: its hue barely shows, whatever it turns.
+   * `MINOR_CHROMA_LOSS`, whose hue barely shows, unless the ramp visibly takes
+   * that hue, as it can in a gray family.
    * `Swatch.pull` keeps the raw difference.
    */
   hue: number;
@@ -136,18 +137,48 @@ export const STRAIN_LIGHTNESS = 0.04;
  */
 export const STRAIN_HUE = 12;
 
+/**
+ * The dull colors whose hue the ramp takes, by an amount that shows.
+ *
+ * A step takes a color's hue when its own is nearer to it than to the family's.
+ * It shows when the step is at least `MINOR_CHROMA_LOSS` away, in OKLab, from the
+ * same step at the family's hue: degrees alone say nothing of a near-gray.
+ */
+function dullTurners(family: Family): Set<Swatch> {
+  const pins = family.swatches.filter((s) => s.pull !== undefined);
+  // A pin turns a step by its chroma, its own pull, and how near it is.
+  const share = (p: Swatch, s: Swatch) =>
+    (p.oklch.c * Math.abs(p.pull!.h)) / Math.abs(p.index - s.index);
+
+  const turners = new Set<Swatch>();
+  for (const s of family.swatches) {
+    if (s.pull !== undefined) continue;
+    const moved = 2 * s.oklch.c * Math.abs(Math.sin((s.turn * Math.PI) / 360));
+    if (moved < MINOR_CHROMA_LOSS) continue;
+    const beside = [
+      pins.filter((p) => p.index < s.index).at(-1),
+      pins.find((p) => p.index > s.index),
+    ].filter((p) => p !== undefined);
+    const by = beside.reduce((a, b) => (share(b, s) > share(a, s) ? b : a));
+    const taken = Math.abs(hueDelta(s.turn, by.pull!.h)) < Math.abs(hueDelta(0, s.turn));
+    if (taken && by.oklch.c < MINOR_CHROMA_LOSS) turners.add(by);
+  }
+  return turners;
+}
+
 export function familyNotes(family: Family): FamilyNotes {
   const clamped = family.swatches
     .filter((s) => s.clamped)
     .map((s) => ({ step: s.name, requested: s.requested.c, realized: s.oklch.c }));
 
+  const turners = dullTurners(family);
   const strained = family.swatches
     .filter((s) => s.pull !== undefined)
     .map((s) => ({
       step: s.name,
       ...(s.colorName !== undefined ? { colorName: s.colorName } : {}),
       lightness: s.pull!.l,
-      hue: s.oklch.c < MINOR_CHROMA_LOSS ? 0 : s.pull!.h,
+      hue: s.oklch.c < MINOR_CHROMA_LOSS && !turners.has(s) ? 0 : s.pull!.h,
     }))
     .filter((s) => Math.abs(s.lightness) >= STRAIN_LIGHTNESS || Math.abs(s.hue) >= STRAIN_HUE);
 

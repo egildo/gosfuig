@@ -558,6 +558,51 @@ describe('conflicts between named colours', () => {
     expect(summarizeNotes(fam)!).not.toMatch(/hue by/);
   });
 
+  /** A cool gray with a pin too dull to show its own hue, which is warm. */
+  const coolGray = (chroma: number, pins: FamilySpec['locks']) =>
+    resolveFamily({
+      name: 'gray',
+      hue: 260,
+      chroma: { kind: 'constant', value: chroma },
+      locks: pins,
+    });
+  const hues = (fam: ReturnType<typeof resolveFamily>) =>
+    familyNotes(fam).strained.map((s) => [s.step, Math.round(s.hue)]);
+
+  it('reports the hue of a dull colour that turns a gray ramp from cool to warm', () => {
+    const fam = coolGray(0.008, { '700': { l: 0.38, c: 0.008, h: 70 } });
+    expect(hues(fam)).toEqual([['700', 170]]);
+    expect(summarizeNotes(fam)!).toContain('the color at 700 pulls the ramp hue by +170°');
+  });
+
+  it('reports it when the turn stops at the next colour, before half of the ramp', () => {
+    const fam = coolGray(0.008, {
+      '300': { l: 0.74, c: 0.008, h: 70 },
+      '400': { l: 0.66, c: 0.008, h: 260 },
+    });
+    expect(hues(fam)).toEqual([['300', 170]]);
+  });
+
+  it('says nothing of a turn nobody sees, in a ramp close to an exact gray', () => {
+    const fam = coolGray(0.003, { '700': { l: 0.38, c: 0.003, h: 70 } });
+    expect(Math.abs(fam.swatches[7]!.turn)).toBeGreaterThan(100);
+    expect(hues(fam)).toEqual([]);
+  });
+
+  it('says nothing of a dull colour near the hue of its gray family', () => {
+    expect(hues(coolGray(0.008, { '700': { l: 0.38, c: 0.008, h: 268 } }))).toEqual([]);
+  });
+
+  it('names the colour that turns the ramp, and not a dull one beside it', () => {
+    const dull = { l: 0.18, c: 0.002, h: 70 };
+    expect(hues(coolGray(0.008, { '700': { l: 0.38, c: 0.008, h: 70 }, '950': dull }))).toEqual([
+      ['700', 170],
+    ]);
+    expect(hues(coolGray(0.008, { '700': { l: 0.38, c: 0.05, h: 70 }, '950': dull }))).toEqual([
+      ['700', 170],
+    ]);
+  });
+
   it('does not mistake deliberate hue torsion for a conflict', () => {
     // Torsion lives in the hue curve, so the seed sits exactly on it and pulls
     // the hue by nothing at all, however far the ramp rotates.
