@@ -195,7 +195,7 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 }
 ```
 
-The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state. The curve and the step count come from one family: the first that states a lightness, or the first of all when none does. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes all but `description`, and leaves out what the palette does not state. The lightness and the step count come from one family: the first that states a lightness, or the first of all when none does. The chroma is saved only when the palette has two families or more and all of them state the same one: it is then the house's, and not read from one brand's color. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
@@ -229,7 +229,7 @@ gosfuig: invalid palette spec (1 problem)
 
 A colour that leaves placement to the engine has no such problem, which is a good reason to omit `step` when you want a config that travels across house styles.
 
-**The studio applies a template as a visible edit**, not as a silent base. A studio family always carries explicit curves, so `applyTemplate`'s fill-the-gaps behaviour would change nothing at all there; the picker writes the values into every family and says what it did.
+**The studio applies a template as a visible edit**, not as a silent base. A studio family always carries explicit curves, so `applyTemplate`'s fill-the-gaps behaviour would change nothing at all there; the picker writes the values into every family and says what it did. A template with a `chroma` turns a family's automatic chroma off.
 
 ### A worked example: Palette Sardegna
 

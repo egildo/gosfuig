@@ -20,6 +20,7 @@ import {
   type Template,
 } from '../src/template.js';
 import { resolvePalette } from '../src/palette.js';
+import type { FamilySpec } from '../src/family.js';
 import { checkContract } from '../src/validate.js';
 import { stringifyConfig, parseConfig } from '../src/config.js';
 import { runCli, loadTemplate, parseArgs, type CliIO } from '../src/cli.js';
@@ -363,6 +364,36 @@ describe('templateFromSpec — reading a house style back out', () => {
     expect(templateFromSpec(reapplied, 'house')).toEqual(extracted);
   });
 
+  /** Families that state these chromas, in order; undefined states none. */
+  const withChroma = (...chromas: FamilySpec['chroma'][]) => ({
+    families: chromas.map((chroma, i) => ({
+      name: `f${i}`,
+      hue: i * 40,
+      ...(chroma !== undefined ? { chroma } : {}),
+    })),
+  });
+  const BUMP = { kind: 'bump' as const, peak: 0.12, tPeak: 0.5, light: 0.01, dark: 0.03 };
+
+  it('keeps the chroma curve every family shares, through extract, apply, extract', () => {
+    const t = templateFromSpec(withChroma(BUMP, BUMP), 'house');
+    expect(t.chroma).toEqual(BUMP);
+    const applied = applyTemplate(withChroma(undefined, undefined), t);
+    expect(applied.families.map((f) => f.chroma)).toEqual([BUMP, BUMP]);
+    expect(templateFromSpec(applied, 'house')).toEqual(t);
+    expect(templateFromSpec(withChroma(0.1, 0.1), 'house').chroma).toBe(0.1);
+  });
+
+  it('saves no chroma the families do not share, or that only one brand color gave', () => {
+    const differ = [
+      withChroma(BUMP, 0.12),
+      withChroma(BUMP, undefined),
+      withChroma(undefined, BUMP),
+      withChroma(undefined, undefined),
+      withChroma(BUMP), // one family: the number may come from its brand's color
+    ];
+    for (const spec of differ) expect(templateFromSpec(spec, 'house')).toEqual({ name: 'house' });
+  });
+
   it('copes with a palette that states no policy at all', () => {
     expect(templateFromSpec({ families: [{ name: 'a', hue: 1 }] }, 'bare')).toEqual({
       name: 'bare',
@@ -410,6 +441,15 @@ describe('--emit-template', () => {
     const text = readFileSync(join(out, 'house.template.json'), 'utf8');
     expect(text).not.toContain('3b82f6');
     expect(text).not.toContain('Acme');
+  });
+
+  it('writes the chroma every family shares', async () => {
+    const cfg = join(dir, 'brand.json');
+    const families = [10, 200].map((hue) => ({ name: `h${hue}`, hue, chroma: 0.09 }));
+    writeFileSync(cfg, stringifyConfig({ families }));
+    const out = join(dir, 'o');
+    await runCli([cfg, '-o', out, '--emit-template', 'house', '--no-dashboard'], captureIO());
+    expect(loadTemplate(join(out, 'house.template.json'))).toEqual({ name: 'house', chroma: 0.09 });
   });
 
   it('errors when the name is missing', () => {
