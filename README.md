@@ -387,14 +387,14 @@ One format, three producers and three consumers: the studio writes it, the CLI r
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. When that block is there, the studio restores the session from it and does not read `families`. So a family you edit by hand in such a file changes for the CLI but not in the studio, and the next save writes over the edit. Delete the `gosfuig.studio` block first.
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family exactly as the file has it. So you can edit, reorder or delete families by hand in such a file. A family you edit loses only what the block alone knew, such as "chroma is auto".
 
 ```sh
 # studio → save config ↓ → palette.config.json
 gosfuig palette.config.json -o tokens --strict
 ```
 
-A config with no studio extension still loads into the studio, which rebuilds its state from the spec. The ramps can then differ from the ones the CLI gives:
+For a family the block does not cover, or a config with no block, the studio rebuilds its state from the spec. The ramp can then differ from the one the CLI gives. The note after the load names every family whose steps, colors or pins do, and the next save writes them as the studio shows them. It happens in these cases:
 
 - A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
 - The step count is palette-wide, so every family takes the first one's.
@@ -417,7 +417,7 @@ Config save/load uses the same `palette.config.json` the CLI takes, so a session
 
 **Save** refuses a session whose file the CLI would refuse, such as one with an unnamed family or with two families of one name, and a note says why. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
 
-The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file, and delete [the studio's block](#the-config-file) from it if there is one. A stored session with the same problem is not shown, and storage keeps it until your first edit.
+The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
 ## Development
 

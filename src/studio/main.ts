@@ -46,6 +46,7 @@ import {
   toSpec as familyToSpec,
   toConfig,
   fromConfig,
+  notAsInFile,
   saveSession,
   loadSession,
   savedConfig,
@@ -247,7 +248,15 @@ async function loadConfigFile(file: File): Promise<void> {
     if (!accepts(session)) return;
     paletteName = spec.name ?? DEFAULT_NAME; // not the last palette's
     adoptSession(session);
-    note(`loaded ${file.name} — ${session.families.length} families, ${session.steps} steps`);
+    const loaded = `loaded ${file.name} — ${session.families.length} families, ${session.steps} steps`;
+    const differ = notAsInFile(spec, session);
+    // The names come first, since the note is three lines high.
+    note(
+      differ.length === 0
+        ? loaded
+        : `not as in the file: ${differ.join(', ')}. The studio cannot show them as they are, ` +
+            `and a save writes what it shows.\n${loaded}`,
+    );
   } catch (err) {
     note(err instanceof Error ? err.message : String(err), 'bad');
   }

@@ -224,32 +224,54 @@ export function savedConfig(session: StudioSession, name?: string): string {
 }
 
 /**
- * Read a config back into studio state.
+ * Read a config back into studio state. The file's families are what it holds.
  *
- * When the file carries our extension the session is restored from it, and
- * `families` is not read. When it doesn't — a hand-written config, or one from
- * the CLI — the state is rebuilt from the spec, as far as the controls can hold
+ * Our extension only adds what a family cannot say, such as "chroma is auto".
+ * It is taken for a family when a save would write that family as the file has
+ * it, so a family edited by hand is never shown as it was before the edit.
+ * Without it the state is rebuilt from the spec, as far as the controls can hold
  * it. A family with a color comes back as "from color", with its hue read from
  * its first color and not from `hue`. Every family takes the first one's step
  * count. A curve the sliders cannot hold is replaced by the default. So the
- * ramps can differ from the ones the CLI gives.
+ * ramps can differ from the ones the CLI gives: `notAsInFile` says which do.
  */
 export function fromConfig(spec: PaletteSpec): StudioSession {
-  const restored = readExtension<StudioSession>(spec, STUDIO_OWNER);
-  if (isSession(restored)) {
-    return {
-      steps: restored.steps,
-      families: restored.families.map((f) => mkFamily(f)),
-      ...(spec.export ? { export: spec.export } : {}),
-    };
-  }
-
-  const steps = spec.families[0]?.steps ?? DEFAULT_STEPS;
+  const ext = readExtension<StudioSession>(spec, STUDIO_OWNER);
+  const block = isSession(ext) ? ext : undefined;
+  const first = spec.families[0];
+  const steps = (first ? first.steps : block?.steps) ?? DEFAULT_STEPS;
   return {
     steps,
-    families: spec.families.map((f) => stateFromSpec(f, steps)),
+    families: spec.families.map((family, i) => {
+      const saved = block?.families[i];
+      const state = mkFamily({ ...saved, name: family.name });
+      return saved && writes(state, family, steps) ? state : stateFromSpec(family, steps);
+    }),
     ...(spec.export ? { export: spec.export } : {}),
   };
+}
+
+/** Whether a save of this state writes this family, to the letter. */
+function writes(state: FamilyState, family: FamilySpec, steps: number): boolean {
+  const text = (f: FamilySpec) => stringifyConfig({ families: [f] });
+  try {
+    return text(toSpec(state, steps)) === text(family);
+  } catch {
+    return false; // a block edited by hand can hold what the engine refuses
+  }
+}
+
+/**
+ * The names of the file's families that the session shows with other steps,
+ * colors or pins than the engine gives them. The session is the one `fromConfig`
+ * gives for that file, and one the engine can hold.
+ */
+export function notAsInFile(spec: PaletteSpec, session: StudioSession): string[] {
+  const shown = (f: FamilySpec) =>
+    JSON.stringify(resolveFamily(f).swatches.map((s) => [s.name, s.hex, s.locked]));
+  return spec.families
+    .filter((f, i) => shown(f) !== shown(toSpec(session.families[i]!, session.steps)))
+    .map((f) => f.name);
 }
 
 function isSession(v: unknown): v is StudioSession {

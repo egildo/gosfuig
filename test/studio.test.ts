@@ -11,15 +11,18 @@ import {
   mkFamily,
   toConfig,
   fromConfig,
+  notAsInFile,
   saveSession,
   loadSession,
   savedConfig,
   sessionProblem,
   withTemplate,
+  defaultFamilies,
   type StudioSession,
 } from '../src/studio/model.js';
 import { stringifyConfig, parseConfig } from '../src/config.js';
 import { findTemplate } from '../src/template.js';
+import type { PaletteSpec } from '../src/palette.js';
 
 /** One family with an editable color on 900 and a carried one on 500. */
 const twoColors = (): StudioSession => ({
@@ -122,6 +125,94 @@ describe('sessionProblem', () => {
       if (sessionProblem(session) === null) expect(load()).toEqual(session);
       else expect(load).toThrow(/invalid palette spec/);
     }
+  });
+});
+
+describe('a file edited after the studio saved it', () => {
+  /** The demo palette and one free family, saved, edited by hand, and loaded again. */
+  const saved: StudioSession = {
+    steps: 12,
+    families: [...defaultFamilies(), mkFamily({ name: 'moss', mode: 'free', hue: 120 })],
+  };
+  const reload = (edit: (spec: PaletteSpec) => void) => {
+    const edited = parseConfig(stringifyConfig(toConfig(saved)));
+    edit(edited);
+    const spec = parseConfig(stringifyConfig(edited)); // an edit the command line takes too
+    const session = fromConfig(spec);
+    return { session, named: notAsInFile(spec, session) };
+  };
+  const last = saved.families.length - 1;
+
+  it('comes back whole, automatic settings too, when nobody edited it', () => {
+    expect(reload(() => {})).toEqual({ session: saved, named: [] });
+  });
+
+  it('shows an edited chroma, and keeps the other families as they were', () => {
+    const { session, named } = reload((spec) => (spec.families[0]!.chroma = 0.05));
+    expect(session.families[0]).toMatchObject({ chroma: 0.05, chromaAuto: false });
+    expect(session.families.slice(1)).toEqual(saved.families.slice(1));
+    expect(named).toEqual([]);
+  });
+
+  it('shows an edited hue of a free family, and an edited name', () => {
+    const { session, named } = reload((spec) => {
+      spec.families[last]!.hue = 200;
+      spec.families[1]!.name = 'brick';
+    });
+    expect(session.families[last]!.hue).toBe(200);
+    expect(session.families[1]).toEqual({ ...saved.families[1], name: 'brick' });
+    expect(named).toEqual([]);
+  });
+
+  it('names a family with a color whose hue was edited, since its hue is read from the color', () => {
+    expect(reload((spec) => (spec.families[1]!.hue = 200)).named).toEqual(['clay']);
+  });
+
+  it('follows families that were reordered, deleted or added', () => {
+    const reversed = reload((spec) => spec.families.reverse());
+    expect(reversed.session.families.map((f) => f.name)).toEqual(
+      saved.families.map((f) => f.name).reverse(),
+    );
+    expect(reversed.named).toEqual([]);
+    const fewer = reload((spec) => spec.families.splice(0, 1));
+    expect(fewer.session.families).toHaveLength(last);
+    expect(fewer.named).toEqual([]);
+    const more = reload((spec) => spec.families.push({ name: 'sea', hue: 230 }));
+    expect(more.session.families.at(-1)).toMatchObject({ name: 'sea', hue: 230, mode: 'free' });
+    expect(more.named).toEqual([]);
+  });
+
+  it('takes the step count from the file, and names a family with another', () => {
+    const { session, named } = reload((spec) => (spec.families[last]!.steps = 9));
+    expect(session.steps).toBe(12);
+    expect(named).toEqual(['moss']);
+    const free = toConfig({ steps: 12, families: [saved.families[last]!] });
+    free.families[0]!.steps = 14;
+    expect(fromConfig(free)).toEqual({ steps: 14, families: [saved.families[last]] });
+  });
+
+  it('falls back to the file where the block holds what the engine refuses', () => {
+    const { session, named } = reload((spec) => {
+      const block = spec.$extensions!['gosfuig.studio'] as StudioSession;
+      block.families[0]!.seed = 'nope';
+    });
+    expect(session.families[0]!.seed).toBe('#1d4ed8');
+    expect(named).toEqual([]);
+  });
+
+  it('keeps the step count of a palette with no families', () => {
+    const empty = { steps: 9, families: [] };
+    expect(fromConfig(parseConfig(stringifyConfig(toConfig(empty))))).toEqual(empty);
+  });
+
+  it('names a family whose first color is not of its hue', () => {
+    const spec: PaletteSpec = {
+      families: [
+        { name: 'blue', hue: 259, colors: [{ value: '#111111', step: '950' }] },
+        { name: 'green', hue: 150 },
+      ],
+    };
+    expect(notAsInFile(spec, fromConfig(spec))).toEqual(['blue']);
   });
 });
 
