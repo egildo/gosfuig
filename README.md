@@ -247,7 +247,7 @@ import { parse } from 'gosfuig';
 parse('#1d4ed8').h; // 264.376…
 ```
 
-With another hue the ramp bends away from it to reach the colour, and the run goes on: only a note [reports the pull](#when-colours-disagree). [`seedFamily`](#seed-driven-families) reads the hue for you in a `.js` config, and so does "from color" in the studio.
+With another hue the ramp bends away from it to reach the colour, and the run goes on: only a note [reports the pull](#when-colours-disagree), and only from 12° up. [`seedFamily`](#seed-driven-families) reads the hue for you in a `.js` config, and so does "from color" in the studio.
 
 **`step` is a name or an index.** A name is a string (`"500"`), and a number is always a 0-based index (`6`), so the number `500` is refused. A string of digits that names no step (`"6"`) is an index too.
 
@@ -273,7 +273,7 @@ One consequence worth knowing: routing makes the _request_ more ambitious, so mo
 
 #### When colours disagree
 
-Routing hits every named colour exactly, so a conflict never shows up as a missed colour — it shows up as a **distorted ramp**. A colour pinned where its lightness doesn't belong drags the whole curve, and every other step pays for it. Each swatch records how far it pulled:
+Routing hits every named colour exactly, so a conflict never shows up as a missed colour — it shows up as a **distorted ramp**. A colour pinned where its lightness doesn't belong drags the whole curve, and every other step pays for it. Each swatch records how far it pulled, and the note reports a pull of 0.04 or more in lightness, or of 12° or more in hue:
 
 ```
   dragged: FAIL — worst 700 on 200 = 2.20 WCAG (APCA 35); 8 pair(s) below AA: 700/25=2.98, …
@@ -322,12 +322,12 @@ The reusable half of a palette, saved under a name. Take any config apart and th
 
 A template is the second pile. It is **not a second file format**: it resolves _into_ a `PaletteSpec`, and the config always wins where the two disagree. The studio calls it a house style.
 
-It wins field by field in a family. The `export` block counts as one field: a config with an `export` of its own, even of one line, takes nothing from the template's, and nothing says so.
+The config wins field by field in a family. The `export` block counts as one field: a config with an `export` of its own, even of one line, takes nothing from the template's, and nothing says so.
 
 ```sh
 npx gosfuig --templates                                    # list the built-ins
 npx gosfuig brand.json --template contrast                 # apply one
-npx gosfuig brand.json --emit-template house               # save this config's own, as out/house.template.json
+npx gosfuig brand.json --emit-template house               # save this config's template, as out/house.template.json
 npx gosfuig brand.json --template ./out/house.template.json # apply your own
 npx gosfuig brand.json --template contrast --emit-config   # freeze it in
 ```
@@ -547,7 +547,7 @@ The CLI is a thin layer over these functions, imported from `gosfuig`.
 
 ### What a palette holds
 
-`resolvePalette(spec)` returns `{ name, families }`, and `resolveFamily(spec)` one family. A family:
+`resolvePalette(spec)` returns `{ name, families }`, and `resolveFamily(spec)` one family. A spec's `export` block is not in the result, so hand it on yourself: `toW3CTokens(palette, spec.export)`. A family:
 
 | field            | what it is                                         |
 | ---------------- | -------------------------------------------------- |
