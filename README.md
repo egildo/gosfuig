@@ -105,7 +105,7 @@ The path is routed in **all three axes**. This matters more than it sounds: rout
 ```
              lightness only               all three axes
 step    C      H                  C      H
- 500  0.138  259                0.206  263
+ 500  0.138  259                0.205  263
  600  0.138  259                0.224  264
  700  0.217  264  ★             0.217  264  ★
  800  0.089  259                0.154  263
@@ -113,6 +113,8 @@ step    C      H                  C      H
 ```
 
 With lightness only, chroma towers at the pinned step and drops off a cliff; with two colours of different hues, the hue would snap away and back across a single step. Routed in all three, the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
+
+**A hue counts by how colourful its colour is.** A near-black such as `#231f20` has a hue, but nobody sees it, so it hardly turns a blue ramp: pinned at 950 in a family at hue 259, it moves step 500 by 5°. A vivid one pulls the ramp with it. A gray has no hue at all and turns nothing. An end with no colour of its own keeps the family's hue, and counts by the family's highest chroma. Between two dull colours no end is free, so there the family's hue counts by the chroma the two lack: white at one end and `#231f20` at the other still give a blue ramp. Whatever a colour weighs, its own step is exact.
 
 One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped — 7 in this family, where routing lightness alone would clamp 1. The realized ramp is smoother and more colourful; the engine simply asks for more than sRGB can give in the light half.
 
@@ -129,7 +131,7 @@ Routing hits every named colour exactly, so a conflict never shows up as a misse
 
 Both families have hue 259. The first pins `#3b82f6` at 800, the second `#0d5c63` at 700, and `…` marks text left out here.
 
-Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
+Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. The hue of a colour with less than 0.01 chroma is not reported, since it barely shows. It can still turn the dull steps beside it, and most of a gray ramp. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
 
 #### Aliases
 
@@ -195,16 +197,17 @@ Saving reads the house style back out of a palette you already tuned, so you pro
 }
 ```
 
-The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes `name`, `steps`, `lightness` and `export`, and leaves out what the palette does not state. The curve and the step count come from one family: the first that states a lightness, or the first of all when none does. It writes no `description` and no `chroma`, so add those by hand if you want them. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
+The whole format is six fields — `name`, `description`, `steps`, `lightness`, `chroma` and `export`. `name` is required, the rest optional, and anything else is rejected. Saving writes all but `description`, and leaves out what the palette does not state. The lightness and the step count come from one family: the first that states a lightness, or the first of all when none does. The chroma is saved only when the palette has two families or more and all of them state the same one: it is then the house's, and not read from one brand's color. **Brand facts are never written into a template**: no colors, no hues, no family names. That's the point of the split, and there's a test asserting it.
 
 | built-in   | what it is                                                           |
 | ---------- | -------------------------------------------------------------------- |
 | `default`  | the shipped defaults: 12 steps, gentle S-curve                       |
 | `contrast` | stronger S-curve, for palettes that must clear AA with room to spare |
-| `flat`     | linear lightness, evenly spaced steps, tighter contrast              |
 | `fine`     | 16 steps on a wider range                                            |
 
-`flat` gives up contrast for its even steps: a family with only a hue fails [the contract](#the-contract) under it, with 700 on 200 between 4.01 and 4.27 depending on the hue.
+A family with only a hue passes [the contract](#the-contract) under each of them, at every hue the tests try.
+
+No built-in spaces the steps evenly. For that, save `{ "name": "flat", "steps": 12, "lightness": { "kind": "ramp", "max": 0.97, "min": 0.2 } }` as `flat.template.json` and pass its path to `--template`. A family with only a hue fails the contract under it.
 
 So a new brand is a short file — house style, plus the colours you own:
 
@@ -228,7 +231,7 @@ gosfuig: invalid palette spec (1 problem)
 
 A colour that leaves placement to the engine has no such problem, which is a good reason to omit `step` when you want a config that travels across house styles.
 
-**The studio applies a template as a visible edit**, not as a silent base. A studio family always carries explicit curves, so `applyTemplate`'s fill-the-gaps behaviour would change nothing at all there; the picker writes the values into every family and says what it did.
+**The studio applies a template as a visible edit**, not as a silent base. A studio family always carries explicit curves, so `applyTemplate`'s fill-the-gaps behaviour would change nothing at all there; the picker writes the values into every family and says what it did. A template with a `chroma` turns a family's automatic chroma off.
 
 ### A worked example: Palette Sardegna
 
@@ -384,14 +387,14 @@ One format, three producers and three consumers: the studio writes it, the CLI r
 
 - `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
 - `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. When that block is there, the studio restores the session from it and does not read `families`. So a family you edit by hand in such a file changes for the CLI but not in the studio, and the next save writes over the edit. Delete the `gosfuig.studio` block first.
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family as the file has it. The order of the fields does not count, nor rounding to six decimals, so a file may pass through a formatter. And you can edit, reorder or delete families by hand in it. A family you edit loses only what the block alone knew, such as "chroma is auto".
 
 ```sh
 # studio → save config ↓ → palette.config.json
 gosfuig palette.config.json -o tokens --strict
 ```
 
-A config with no studio extension still loads into the studio, which rebuilds its state from the spec. The ramps can then differ from the ones the CLI gives:
+For a family the block does not cover, or a config with no block, the studio rebuilds its state from the spec. The ramp can then differ from the one the CLI gives. The note after the load names every family whose steps, colors or pins do, and the next save writes them as the studio shows them. It happens in these cases:
 
 - A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
 - The step count is palette-wide, so every family takes the first one's.
@@ -414,7 +417,7 @@ Config save/load uses the same `palette.config.json` the CLI takes, so a session
 
 **Save** refuses a session whose file the CLI would refuse, such as one with an unnamed family or with two families of one name, and a note says why. The session is also kept in `localStorage`, with the palette's name and its `export` block, so a reload doesn't discard an afternoon of slider work; **reset** clears it back to the demo palette.
 
-The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file, and delete [the studio's block](#the-config-file) from it if there is one. A stored session with the same problem is not shown, and storage keeps it until your first edit.
+The studio edits one colour per family, and carries any others as the config gave them. A step count or a house style that lacks one of those steps, or a pin moved onto one, is refused with a note, and the session stays as it was. To move such a colour, change its `step` in the config file. A stored session with the same problem is not shown, and storage keeps it until your first edit.
 
 ## Development
 

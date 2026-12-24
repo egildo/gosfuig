@@ -45,6 +45,8 @@ interface Anchor {
   l: number;
   c: number;
   h: number;
+  /** How colorful it is, which is how much its hue counts. */
+  w: number;
 }
 
 /**
@@ -278,6 +280,12 @@ export function resolveFamily(spec: FamilySpec): Family {
   // a spike — its neighbours keep the curve's chroma and hue while it jumps to
   // its own, which is visible as a bright step in an otherwise even ramp and as
   // a hue that snaps away and back in a single step.
+  //
+  // A hue counts by how colorful its color is: a near-black has one, but nobody
+  // sees it, and it must not turn a blue ramp purple. A free end stands for the
+  // family's own hue, so it counts by the family's highest chroma. Between two
+  // pins no end is free, so the family's hue counts by the chroma they lack.
+  const familyChroma = Math.max(0, ...baseC); // a curve may dip below 0
   const endpoints = [0, scale.count - 1];
   const anchors: Anchor[] = [];
   for (const i of endpoints) {
@@ -289,8 +297,9 @@ export function resolveFamily(spec: FamilySpec): Family {
             l: c.oklch.l - baseL[i]!,
             c: c.oklch.c - baseC[i]!,
             h: hueDelta(baseH[i]!, c.oklch.h),
+            w: c.oklch.c,
           }
-        : { i, l: 0, c: 0, h: 0 },
+        : { i, l: 0, c: 0, h: 0, w: familyChroma },
     );
   }
   for (const [i, c] of pinned) {
@@ -300,12 +309,13 @@ export function resolveFamily(spec: FamilySpec): Family {
         l: c.oklch.l - baseL[i]!,
         c: c.oklch.c - baseC[i]!,
         h: hueDelta(baseH[i]!, c.oklch.h),
+        w: c.oklch.c,
       });
     }
   }
   anchors.sort((a, b) => a.i - b.i);
 
-  const residual = (i: number): Anchor => {
+  const residual = (i: number): Omit<Anchor, 'w'> => {
     let lo = anchors[0]!;
     let hi = anchors[anchors.length - 1]!;
     for (let k = 0; k < anchors.length - 1; k++) {
@@ -317,12 +327,17 @@ export function resolveFamily(spec: FamilySpec): Family {
     }
     if (i === hi.i) return hi;
     const f = (i - lo.i) / (hi.i - lo.i);
+    const weight = (1 - f) * lo.w + f * hi.w;
+    const fh = weight === 0 ? f : (f * hi.w) / weight; // no chroma on either side
+    // Most halfway and none at a pin, so that the path still runs into each.
+    const own = 2 * Math.min(f, 1 - f) * Math.max(0, familyChroma - lo.w - hi.w);
+    const kept = own === 0 ? 1 : weight / (weight + own);
     return {
       i,
       l: lo.l + (hi.l - lo.l) * f,
       c: lo.c + (hi.c - lo.c) * f,
       // Hue residuals are angles too: between two colours, the short way.
-      h: lo.h + hueDelta(lo.h, hi.h) * f,
+      h: (lo.h + hueDelta(lo.h, hi.h) * fh) * kept,
     };
   };
 

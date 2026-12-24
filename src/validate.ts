@@ -111,7 +111,11 @@ export interface ColorStrain {
   colorName?: string;
   /** Lightness the curve was dragged by, at this color's own step. */
   lightness: number;
-  /** Degrees the hue was rotated to reach it. */
+  /**
+   * Degrees the hue was rotated to reach it. 0 for a color with less chroma than
+   * `MINOR_CHROMA_LOSS`: its hue barely shows, whatever it turns.
+   * `Swatch.pull` keeps the raw difference.
+   */
   hue: number;
 }
 
@@ -138,17 +142,14 @@ export function familyNotes(family: Family): FamilyNotes {
     .map((s) => ({ step: s.name, requested: s.requested.c, realized: s.oklch.c }));
 
   const strained = family.swatches
-    .filter(
-      (s) =>
-        s.pull !== undefined &&
-        (Math.abs(s.pull.l) >= STRAIN_LIGHTNESS || Math.abs(s.pull.h) >= STRAIN_HUE),
-    )
+    .filter((s) => s.pull !== undefined)
     .map((s) => ({
       step: s.name,
       ...(s.colorName !== undefined ? { colorName: s.colorName } : {}),
       lightness: s.pull!.l,
-      hue: s.pull!.h,
-    }));
+      hue: s.oklch.c < MINOR_CHROMA_LOSS ? 0 : s.pull!.h,
+    }))
+    .filter((s) => Math.abs(s.lightness) >= STRAIN_LIGHTNESS || Math.abs(s.hue) >= STRAIN_HUE);
 
   return {
     clamped,

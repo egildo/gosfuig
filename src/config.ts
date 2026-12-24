@@ -81,6 +81,20 @@ export function parseConfig(text: string, label = 'config'): PaletteSpec {
   return parsePaletteSpec(raw);
 }
 
+/**
+ * Whether two pieces of JSON data say the same: the order of keys does not
+ * count, nor a key that is undefined, and numbers may be `within` apart.
+ */
+export function sameData(a: unknown, b: unknown, within = 0): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= within;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return a === b;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) =>
+    sameData(x[k], y[k], within),
+  );
+}
+
 /** Read one owner's slice of a spec's `$extensions`, or undefined. */
 export function readExtension<T>(spec: PaletteSpec, owner: string): T | undefined {
   const ext = spec.$extensions?.[owner];
