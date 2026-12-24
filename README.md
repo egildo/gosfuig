@@ -36,6 +36,45 @@ for (const family of palette.families) {
 const tokens = toW3CTokens(palette); // DTCG { $type: 'color', ... }
 ```
 
+## CLI
+
+```sh
+gosfuig <config> [options]
+```
+
+Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory, `out/` unless `-o` names another. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. An export that is refused, as for a [name collision](#shaping-the-emitted-tree), exits 1 too, and writes nothing.
+
+A usage error exits 2 and writes nothing: no config, more than one config, an unknown option, or an option without its value. A word that starts with `-` is never read as a value, so write a directory called `-name` as `./-name`.
+
+```sh
+gosfuig palette.config.mjs -o tokens        # emit to ./tokens
+gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
+gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
+gosfuig palette.config.mjs --emit-config    # also freeze the spec to out/palette.config.json
+gosfuig --templates                         # list the built-in house styles
+gosfuig brand.json --template contrast      # apply one
+gosfuig brand.json --emit-template house    # save its house style to out/house.template.json
+```
+
+## The config file
+
+One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus three file-level fields:
+
+- `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
+- `$version` — the config format version. A config newer than your build is rejected rather than half-read.
+- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family as the file has it. The order of the fields does not count, nor rounding to six decimals, so a file may pass through a formatter. And you can edit, reorder or delete families by hand in it. A family you edit loses only what the block alone knew, such as "chroma is auto".
+
+```sh
+# studio → save config ↓ → palette.config.json
+gosfuig palette.config.json -o tokens --strict
+```
+
+For a family the block does not cover, or a config with no block, the studio rebuilds its state from the spec. The ramp can then differ from the one the CLI gives. The note after the load names every family whose steps, colors or pins do, and the next save writes them as the studio shows them. It happens in these cases:
+
+- A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
+- The step count is palette-wide, so every family takes the first one's.
+- The sliders hold a `ramp` for lightness, a number or a `bump` for chroma, and a number, a `constant` or a `hueRamp` for hue. Any other curve is replaced by the studio's default.
+
 ## Concepts
 
 ### Families and curves
@@ -360,45 +399,6 @@ Two families with the same name are refused too, and under `flatten` the joined 
 CLI flags override the config block, since a flag is the more specific instruction — so `--srgb` wins over `"colorSpace": "oklch"`.
 
 `renderDashboard(palette)` returns a self-contained HTML page with each family's swatch strip and full pairwise contrast grid.
-
-## CLI
-
-```sh
-gosfuig <config> [options]
-```
-
-Resolves a palette spec, prints the contract summary, and writes `tokens.json` (and an HTML dashboard) to an output directory, `out/` unless `-o` names another. The config is a `.json` PaletteSpec, or a `.js`/`.mjs` module whose default export is a PaletteSpec. Both forms are equally expressive — curves are data, so JSON carries them too; the module form is for when you want `seedFamily()` to compute the spec for you. Either way the config is validated before it reaches the engine, and a malformed one exits 1 with every problem located. An export that is refused, as for a [name collision](#shaping-the-emitted-tree), exits 1 too, and writes nothing.
-
-A usage error exits 2 and writes nothing: no config, more than one config, an unknown option, or an option without its value. A word that starts with `-` is never read as a value, so write a directory called `-name` as `./-name`.
-
-```sh
-gosfuig palette.config.mjs -o tokens        # emit to ./tokens
-gosfuig palette.json --srgb --no-dashboard  # sRGB tokens, no dashboard
-gosfuig palette.json --strict               # exit 1 if any family fails the contract (CI)
-gosfuig palette.config.mjs --emit-config    # also freeze the spec to out/palette.config.json
-gosfuig --templates                         # list the built-in house styles
-gosfuig brand.json --template contrast      # apply one
-gosfuig brand.json --emit-template house    # save its house style to out/house.template.json
-```
-
-## The config file
-
-One format, three producers and three consumers: the studio writes it, the CLI reads and writes it, and you can hand-author it. It is a `PaletteSpec` in JSON, plus three file-level fields:
-
-- `export` — how the token file is shaped on the way out. See [Shaping the emitted tree](#shaping-the-emitted-tree).
-- `$version` — the config format version. A config newer than your build is rejected rather than half-read.
-- `$extensions` — vendor data keyed by owner, which the engine carries and never reads. The studio stores its authoring state (which families are "from color", whether chroma is auto) under `"gosfuig.studio"`, so a session round-trips exactly while the CLI reads the same file and ignores what it doesn't own. `families` always wins over that block: the studio takes a family's settings from it only when a save of them would write that family as the file has it. The order of the fields does not count, nor rounding to six decimals, so a file may pass through a formatter. And you can edit, reorder or delete families by hand in it. A family you edit loses only what the block alone knew, such as "chroma is auto".
-
-```sh
-# studio → save config ↓ → palette.config.json
-gosfuig palette.config.json -o tokens --strict
-```
-
-For a family the block does not cover, or a config with no block, the studio rebuilds its state from the spec. The ramp can then differ from the one the CLI gives. The note after the load names every family whose steps, colors or pins do, and the next save writes them as the studio shows them. It happens in these cases:
-
-- A family with a color, whether in `colors` or in `locks`, comes back as "from color". Its hue is read from its first color and not from `hue`, and so is its chroma when the config states none.
-- The step count is palette-wide, so every family takes the first one's.
-- The sliders hold a `ramp` for lightness, a number or a `bump` for chroma, and a number, a `constant` or a `hueRamp` for hue. Any other curve is replaced by the studio's default.
 
 ## Studio
 
