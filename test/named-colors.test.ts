@@ -133,8 +133,9 @@ describe('the ramp routes through its colours, in all three axes', () => {
       ],
     });
     const h = fam.swatches.map((s) => s.oklch.h);
-    // Every single-step hue change stays modest — no snap away and back.
-    expect(maxJump(h)).toBeLessThan(30);
+    // Every single-step hue change stays modest — no snap away and back. The
+    // largest, 36°, is past the teal, between two steps too dark and dull to show it.
+    expect(maxJump(h)).toBeLessThan(40);
     // And it genuinely reaches the teal.
     expect(fam.swatches.find((s) => s.name === '800')!.oklch.h).toBeCloseTo(204, 0);
   });
@@ -182,6 +183,49 @@ describe('the ramp routes through its colours, in all three axes', () => {
       expect(fam.swatches.at(-1)!.hex).toBe(toHex(parse(ink)));
       expect(fam.swatches.at(-1)!.pull!.h).toBe(0);
       expect(summarizeNotes(fam) ?? '').not.toMatch(/hue by/);
+    }
+  });
+
+  it('lets a near-black pull the hue as little as its chroma shows', () => {
+    // #231f20 has chroma 0.006 and hue 0.6. Weighed by position alone it turned
+    // step 500 of this blue 55° off, to purple, where an exact gray left it.
+    const near = resolveFamily({
+      name: 'blue',
+      hue: 259,
+      colors: [{ value: '#231f20', step: '950' }],
+    });
+    const upTo500 = near.swatches.slice(0, 7);
+    expect(upTo500.at(-1)!.name).toBe('500');
+    for (const s of upTo500) expect(Math.abs(hueDelta(259, s.oklch.h)), s.name).toBeLessThan(6);
+    expect(near.swatches.at(-1)!.hex).toBe('#231f20');
+    expect(near.swatches.at(-1)!.pull!.h).toBeCloseTo(102, 0); // the raw difference stays
+    expect(summarizeNotes(near) ?? '').not.toMatch(/hue by/);
+  });
+
+  it('has no cliff between a near-gray pin and an exact gray one', () => {
+    const at500 = (c: number) =>
+      resolveFamily({
+        name: 'blue',
+        hue: 259,
+        colors: [{ value: { l: 0.24, c, h: 0 }, step: '950' }],
+      }).swatches[6]!.requested.h;
+    const drift = [0, 2e-6, 0.001, 0.003, 0.006].map((c) => hueDelta(259, at500(c)));
+    expect(drift[0]).toBeCloseTo(0, 6);
+    expect(drift[1]).toBeCloseTo(0, 2);
+    for (let i = 1; i < drift.length; i++) {
+      expect(drift[i]!).toBeGreaterThan(drift[i - 1]!);
+      expect(drift[i]! - drift[i - 1]!).toBeLessThan(3);
+    }
+  });
+
+  it('routes a colour or a gray through a family with no chroma', () => {
+    const chroma = { kind: 'constant' as const, value: 0 };
+    for (const value of ['#3b82f6', '#111111']) {
+      const fam = resolveFamily({ name: 'g', hue: 100, chroma, colors: [{ value, step: '500' }] });
+      for (const s of fam.swatches) {
+        expect(Object.values(s.requested).every(Number.isFinite), s.name).toBe(true);
+      }
+      expect(fam.swatches[6]!.hex).toBe(value);
     }
   });
 
@@ -470,6 +514,19 @@ describe('conflicts between named colours', () => {
     const strain = familyNotes(fam).strained[0]!;
     expect(strain.hue).toBeCloseTo(-55, 0);
     expect(summarizeNotes(fam)!).toContain('hue by -55°');
+  });
+
+  it('reports no hue for a colour too dull to turn the ramp, only its lightness', () => {
+    const fam = resolveFamily({
+      name: 'blue',
+      hue: 259,
+      colors: [{ value: '#231f20', step: '800' }],
+    });
+    const strain = familyNotes(fam).strained[0]!;
+    expect(strain.lightness).toBeLessThan(-0.04);
+    expect(strain.hue).toBe(0);
+    expect(summarizeNotes(fam)!).toContain('pulls the ramp lightness');
+    expect(summarizeNotes(fam)!).not.toMatch(/hue by/);
   });
 
   it('does not mistake deliberate hue torsion for a conflict', () => {

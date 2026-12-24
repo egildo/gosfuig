@@ -66,12 +66,6 @@ export const BUILTIN_TEMPLATES: Template[] = [
     lightness: { kind: 'ramp', max: 0.985, min: 0.15, gamma: 1, sCurve: 0.3 },
   },
   {
-    name: 'flat',
-    description: 'Linear lightness, no S-curve — evenly spaced steps, tighter contrast.',
-    steps: 12,
-    lightness: { kind: 'ramp', max: 0.97, min: 0.2, gamma: 1, sCurve: 0 },
-  },
-  {
     name: 'fine',
     description: '16 steps on a wider range, for systems that want finer tonal control.',
     steps: 16,
@@ -145,15 +139,22 @@ export function forceTemplate(spec: PaletteSpec, template: Template): PaletteSpe
  *
  * Policy is taken from the first family that states it, because a template is
  * one house style and a palette whose families disagree has no single answer.
+ * Chroma is stricter, since a peak is often derived from a brand's color: it is
+ * taken only when two families or more all state the same one.
  * Brand facts — colors, hues, family names — are never included.
  */
 export function templateFromSpec(spec: PaletteSpec, name: string, description?: string): Template {
   const first = spec.families.find((f) => f.lightness !== undefined) ?? spec.families[0];
+  const chroma = spec.families[0]?.chroma;
+  const shared =
+    spec.families.length > 1 &&
+    spec.families.every((f) => JSON.stringify(f.chroma) === JSON.stringify(chroma));
   return {
     name,
     ...(description !== undefined ? { description } : {}),
     ...(first?.steps !== undefined ? { steps: first.steps } : {}),
     ...(first?.lightness !== undefined ? { lightness: first.lightness } : {}),
+    ...(shared && chroma !== undefined ? { chroma } : {}),
     ...(spec.export !== undefined ? { export: spec.export } : {}),
   };
 }

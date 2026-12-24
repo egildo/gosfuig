@@ -20,6 +20,7 @@ import {
   type Template,
 } from '../src/template.js';
 import { resolvePalette } from '../src/palette.js';
+import type { FamilySpec } from '../src/family.js';
 import { checkContract } from '../src/validate.js';
 import { stringifyConfig, parseConfig } from '../src/config.js';
 import { runCli, loadTemplate, parseArgs, type CliIO } from '../src/cli.js';
@@ -51,6 +52,17 @@ describe('the built-ins', () => {
         .join(),
     );
     expect(new Set(hexes).size).toBe(BUILTIN_TEMPLATES.length);
+  });
+
+  it('all pass the contract at every hue, 5 degrees apart', () => {
+    for (const t of BUILTIN_TEMPLATES) {
+      for (let hue = 0; hue < 360; hue += 5) {
+        const spec = applyTemplate({ families: [{ name: 'f', hue }] }, t);
+        expect(checkContract(resolvePalette(spec).families[0]!).passes, `${t.name} ${hue}`).toBe(
+          true,
+        );
+      }
+    }
   });
 
   it('"contrast" earns its name against "default"', () => {
@@ -134,13 +146,13 @@ describe('forceTemplate — for a palette that already has curves', () => {
         },
       ],
     };
-    const t = findTemplate('flat')!;
+    const t = findTemplate('contrast')!;
     expect(applyTemplate(spec, t).families[0]!.lightness).toEqual(spec.families[0]!.lightness);
     expect(forceTemplate(spec, t).families[0]!.lightness).toEqual(t.lightness);
   });
 
   it('still never touches the brand colours', () => {
-    const out = forceTemplate(BRAND, findTemplate('flat')!);
+    const out = forceTemplate(BRAND, findTemplate('contrast')!);
     expect(out.families[0]!.colors).toEqual(BRAND.families[0]!.colors);
   });
 });
@@ -153,7 +165,7 @@ describe('isTemplate', () => {
     expect(isTemplate({ name: '  ' })).toBe(false);
     expect(isTemplate({ name: 'x', families: [] })).toBe(false);
     expect(isTemplate(null)).toBe(false);
-    expect(isTemplate('flat')).toBe(false);
+    expect(isTemplate('contrast')).toBe(false);
   });
 });
 
@@ -173,7 +185,7 @@ describe('the CLI', () => {
   };
 
   it('parses --template and --templates', () => {
-    expect(parseArgs(['p.json', '--template', 'flat']).template).toBe('flat');
+    expect(parseArgs(['p.json', '--template', 'contrast']).template).toBe('contrast');
     expect(parseArgs(['--templates']).listTemplates).toBe(true);
     expect(parseArgs(['p.json', '--template']).errors).toHaveLength(1);
   });
@@ -185,12 +197,16 @@ describe('the CLI', () => {
   });
 
   it('resolves a built-in by name', () => {
-    expect(loadTemplate('flat')).toEqual(findTemplate('flat'));
+    expect(loadTemplate('contrast')).toEqual(findTemplate('contrast'));
   });
 
   it('names the built-ins when given an unknown one', () => {
     expect(() => loadTemplate('sausage')).toThrow(/unknown template "sausage"/);
     expect(() => loadTemplate('sausage')).toThrow(/contrast/);
+    // A built-in once: a script that still names it stops, and is told what there is.
+    expect(() => loadTemplate('flat')).toThrow(
+      /unknown template "flat" \(built-ins: default, contrast, fine;/,
+    );
   });
 
   it('loads a template from a .json file', () => {
@@ -286,7 +302,7 @@ describe('templates and named colours interact through the step scale', () => {
         families: [{ name: 'blue', hue: 259, colors: [{ value: '#3b82f6' }] }],
       }),
     );
-    for (const t of ['default', 'contrast', 'flat', 'fine']) {
+    for (const t of ['default', 'contrast', 'fine']) {
       expect(
         await runCli([p, '-o', join(dir, t), '--template', t, '--no-dashboard'], captureIO()),
       ).toBe(0);
@@ -348,6 +364,36 @@ describe('templateFromSpec — reading a house style back out', () => {
     expect(templateFromSpec(reapplied, 'house')).toEqual(extracted);
   });
 
+  /** Families that state these chromas, in order; undefined states none. */
+  const withChroma = (...chromas: FamilySpec['chroma'][]) => ({
+    families: chromas.map((chroma, i) => ({
+      name: `f${i}`,
+      hue: i * 40,
+      ...(chroma !== undefined ? { chroma } : {}),
+    })),
+  });
+  const BUMP = { kind: 'bump' as const, peak: 0.12, tPeak: 0.5, light: 0.01, dark: 0.03 };
+
+  it('keeps the chroma curve every family shares, through extract, apply, extract', () => {
+    const t = templateFromSpec(withChroma(BUMP, BUMP), 'house');
+    expect(t.chroma).toEqual(BUMP);
+    const applied = applyTemplate(withChroma(undefined, undefined), t);
+    expect(applied.families.map((f) => f.chroma)).toEqual([BUMP, BUMP]);
+    expect(templateFromSpec(applied, 'house')).toEqual(t);
+    expect(templateFromSpec(withChroma(0.1, 0.1), 'house').chroma).toBe(0.1);
+  });
+
+  it('saves no chroma the families do not share, or that only one brand color gave', () => {
+    const differ = [
+      withChroma(BUMP, 0.12),
+      withChroma(BUMP, undefined),
+      withChroma(undefined, BUMP),
+      withChroma(undefined, undefined),
+      withChroma(BUMP), // one family: the number may come from its brand's color
+    ];
+    for (const spec of differ) expect(templateFromSpec(spec, 'house')).toEqual({ name: 'house' });
+  });
+
   it('copes with a palette that states no policy at all', () => {
     expect(templateFromSpec({ families: [{ name: 'a', hue: 1 }] }, 'bare')).toEqual({
       name: 'bare',
@@ -395,6 +441,15 @@ describe('--emit-template', () => {
     const text = readFileSync(join(out, 'house.template.json'), 'utf8');
     expect(text).not.toContain('3b82f6');
     expect(text).not.toContain('Acme');
+  });
+
+  it('writes the chroma every family shares', async () => {
+    const cfg = join(dir, 'brand.json');
+    const families = [10, 200].map((hue) => ({ name: `h${hue}`, hue, chroma: 0.09 }));
+    writeFileSync(cfg, stringifyConfig({ families }));
+    const out = join(dir, 'o');
+    await runCli([cfg, '-o', out, '--emit-template', 'house', '--no-dashboard'], captureIO());
+    expect(loadTemplate(join(out, 'house.template.json'))).toEqual({ name: 'house', chroma: 0.09 });
   });
 
   it('errors when the name is missing', () => {
