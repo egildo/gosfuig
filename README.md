@@ -114,7 +114,7 @@ step    C      H                  C      H
 
 With lightness only, chroma towers at the pinned step and drops off a cliff; with two colours of different hues, the hue would snap away and back across a single step. Routed in all three, the ramp arcs through them, and hue takes the short way round the circle — `350°` to `10°` is +20°, not −340°.
 
-**A hue counts by how colourful its colour is.** A near-black such as `#231f20` has a hue, but nobody sees it, so it hardly turns a blue ramp: pinned at 950 in a family at hue 259, it moves step 500 by 5°. A vivid one pulls the ramp with it. A gray has no hue at all and turns nothing. An end with no colour of its own keeps the family's hue, and counts by the family's highest chroma. Whatever a colour weighs, its own step is exact.
+**A hue counts by how colourful its colour is.** A near-black such as `#231f20` has a hue, but nobody sees it, so it hardly turns a blue ramp: pinned at 950 in a family at hue 259, it moves step 500 by 5°. A vivid one pulls the ramp with it. A gray has no hue at all and turns nothing. An end with no colour of its own keeps the family's hue, and counts by the family's highest chroma. Between two dull colours no end is free, so there the family's hue counts by the chroma the two lack: white at one end and `#231f20` at the other still give a blue ramp. Whatever a colour weighs, its own step is exact.
 
 One consequence worth knowing: routing makes the _request_ more ambitious, so more steps get gamut-clamped — 7 in this family, where routing lightness alone would clamp 1. The realized ramp is smoother and more colourful; the engine simply asks for more than sRGB can give in the light half.
 
@@ -131,7 +131,7 @@ Routing hits every named colour exactly, so a conflict never shows up as a misse
 
 Both families have hue 259. The first pins `#3b82f6` at 800, the second `#0d5c63` at 700, and `…` marks text left out here.
 
-Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. The hue of a colour with less than 0.01 chroma is not reported, since it barely turns the ramp. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
+Deliberate hue torsion lives in the hue _curve_, so a seed sitting on it pulls nothing — anything reported here is the colours disagreeing with the family they're in. The hue of a colour with less than 0.01 chroma is not reported, since it barely shows. It can still turn the dull steps beside it, and most of a gray ramp. Two colours claiming the same step is refused outright at validation, since one of them would otherwise be silently discarded.
 
 #### Aliases
 
