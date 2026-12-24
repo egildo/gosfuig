@@ -201,10 +201,11 @@ The whole format is six fields — `name`, `description`, `steps`, `lightness`, 
 | ---------- | -------------------------------------------------------------------- |
 | `default`  | the shipped defaults: 12 steps, gentle S-curve                       |
 | `contrast` | stronger S-curve, for palettes that must clear AA with room to spare |
-| `flat`     | linear lightness, evenly spaced steps, tighter contrast              |
 | `fine`     | 16 steps on a wider range                                            |
 
-`flat` gives up contrast for its even steps: a family with only a hue fails [the contract](#the-contract) under it, with 700 on 200 between 4.01 and 4.27 depending on the hue.
+A family with only a hue passes [the contract](#the-contract) under each of them, at every hue the tests try.
+
+No built-in spaces the steps evenly. For that, save `{ "name": "flat", "steps": 12, "lightness": { "kind": "ramp", "max": 0.97, "min": 0.2 } }` as `flat.template.json` and pass its path to `--template`. A family with only a hue fails the contract under it.
 
 So a new brand is a short file — house style, plus the colours you own:
 

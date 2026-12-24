@@ -53,6 +53,17 @@ describe('the built-ins', () => {
     expect(new Set(hexes).size).toBe(BUILTIN_TEMPLATES.length);
   });
 
+  it('all pass the contract at every hue, 5 degrees apart', () => {
+    for (const t of BUILTIN_TEMPLATES) {
+      for (let hue = 0; hue < 360; hue += 5) {
+        const spec = applyTemplate({ families: [{ name: 'f', hue }] }, t);
+        expect(checkContract(resolvePalette(spec).families[0]!).passes, `${t.name} ${hue}`).toBe(
+          true,
+        );
+      }
+    }
+  });
+
   it('"contrast" earns its name against "default"', () => {
     const worst = (name: string) =>
       checkContract(resolvePalette(applyTemplate(BRAND, findTemplate(name)!)).families[0]!).worst
@@ -134,13 +145,13 @@ describe('forceTemplate — for a palette that already has curves', () => {
         },
       ],
     };
-    const t = findTemplate('flat')!;
+    const t = findTemplate('contrast')!;
     expect(applyTemplate(spec, t).families[0]!.lightness).toEqual(spec.families[0]!.lightness);
     expect(forceTemplate(spec, t).families[0]!.lightness).toEqual(t.lightness);
   });
 
   it('still never touches the brand colours', () => {
-    const out = forceTemplate(BRAND, findTemplate('flat')!);
+    const out = forceTemplate(BRAND, findTemplate('contrast')!);
     expect(out.families[0]!.colors).toEqual(BRAND.families[0]!.colors);
   });
 });
@@ -153,7 +164,7 @@ describe('isTemplate', () => {
     expect(isTemplate({ name: '  ' })).toBe(false);
     expect(isTemplate({ name: 'x', families: [] })).toBe(false);
     expect(isTemplate(null)).toBe(false);
-    expect(isTemplate('flat')).toBe(false);
+    expect(isTemplate('contrast')).toBe(false);
   });
 });
 
@@ -173,7 +184,7 @@ describe('the CLI', () => {
   };
 
   it('parses --template and --templates', () => {
-    expect(parseArgs(['p.json', '--template', 'flat']).template).toBe('flat');
+    expect(parseArgs(['p.json', '--template', 'contrast']).template).toBe('contrast');
     expect(parseArgs(['--templates']).listTemplates).toBe(true);
     expect(parseArgs(['p.json', '--template']).errors).toHaveLength(1);
   });
@@ -185,12 +196,16 @@ describe('the CLI', () => {
   });
 
   it('resolves a built-in by name', () => {
-    expect(loadTemplate('flat')).toEqual(findTemplate('flat'));
+    expect(loadTemplate('contrast')).toEqual(findTemplate('contrast'));
   });
 
   it('names the built-ins when given an unknown one', () => {
     expect(() => loadTemplate('sausage')).toThrow(/unknown template "sausage"/);
     expect(() => loadTemplate('sausage')).toThrow(/contrast/);
+    // A built-in once: a script that still names it stops, and is told what there is.
+    expect(() => loadTemplate('flat')).toThrow(
+      /unknown template "flat" \(built-ins: default, contrast, fine;/,
+    );
   });
 
   it('loads a template from a .json file', () => {
@@ -286,7 +301,7 @@ describe('templates and named colours interact through the step scale', () => {
         families: [{ name: 'blue', hue: 259, colors: [{ value: '#3b82f6' }] }],
       }),
     );
-    for (const t of ['default', 'contrast', 'flat', 'fine']) {
+    for (const t of ['default', 'contrast', 'fine']) {
       expect(
         await runCli([p, '-o', join(dir, t), '--template', t, '--no-dashboard'], captureIO()),
       ).toBe(0);

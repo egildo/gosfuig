@@ -66,12 +66,6 @@ export const BUILTIN_TEMPLATES: Template[] = [
     lightness: { kind: 'ramp', max: 0.985, min: 0.15, gamma: 1, sCurve: 0.3 },
   },
   {
-    name: 'flat',
-    description: 'Linear lightness, no S-curve — evenly spaced steps, tighter contrast.',
-    steps: 12,
-    lightness: { kind: 'ramp', max: 0.97, min: 0.2, gamma: 1, sCurve: 0 },
-  },
-  {
     name: 'fine',
     description: '16 steps on a wider range, for systems that want finer tonal control.',
     steps: 16,
