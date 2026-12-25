@@ -237,7 +237,7 @@ function saveConfig(): void {
   a.click();
   note(
     `saved palette.config.json — ${families.length} families, ${steps} steps. ` +
-      `Run it with: gosfuig palette.config.json`,
+      `Run it with: npx gosfuig palette.config.json`,
   );
 }
 
@@ -326,7 +326,7 @@ function saveTemplateFile(): void {
   lastTemplateUrl = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const file = `${slugify(name.trim())}.template.json`;
   (el('a', { href: lastTemplateUrl, download: file }) as HTMLAnchorElement).click();
-  note(`saved ${file} — apply it anywhere with: gosfuig palette.json --template ./${file}`);
+  note(`saved ${file} — apply it anywhere with: npx gosfuig palette.json --template ./${file}`);
 }
 
 async function loadTemplateFile(file: File): Promise<void> {

@@ -229,6 +229,8 @@ export interface Swatch {
    * the difference between a palette built around a color and one fighting it.
    */
   pull?: { l: number; c: number; h: number };
+  /** Degrees the named colors turned this step's hue away from the hue curve. */
+  turn: number;
 }
 
 /** How much chroma the gamut cost this swatch. Zero when nothing was lost. */
@@ -366,6 +368,7 @@ export function resolveFamily(spec: FamilySpec): Family {
       ...(pin?.name !== undefined ? { colorName: pin.name } : {}),
       ...(pin?.alias !== undefined ? { alias: pin.alias } : {}),
       ...(pin ? { pull: { l: r.l, c: r.c, h: r.h } } : {}),
+      turn: r.h,
     };
   });
 

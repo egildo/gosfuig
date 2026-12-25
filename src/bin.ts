@@ -7,8 +7,11 @@
 import { runCli } from './cli.js';
 
 runCli(process.argv.slice(2))
-  .then((code) => process.exit(code))
+  .then((code) => {
+    // Not process.exit: Node now and then crashes in it on macOS, and 139 replaces the real code.
+    process.exitCode = code;
+  })
   .catch((err: unknown) => {
     console.error(err instanceof Error ? err.message : err);
-    process.exit(1);
+    process.exitCode = 1;
   });
