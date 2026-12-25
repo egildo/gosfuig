@@ -26,7 +26,7 @@ Also in gosfuig: the command leaves by its exit code instead of `process.exit`, 
 
 ## Ruled: the file wins, a pin's hue counts by its chroma, and `flat` is gone (24 December 2026)
 
-**Status:** built in 0.5.0 and 0.5.1, but for 29a.
+**Status:** built in 0.5.0, but for 29a.
 
 **Where it comes from.** Rulings 25a, 26b, 27c, 28a and 29a of house's `.reference/plans/workspace/plan-2026-12-23-rulings.md`, and answers 1a and 2a of `plan-2026-12-24-questions.md`. What was built, broken and measured is in `plan-2026-12-24-rulings-built.md`. Answer 8a is the entry above.
 
