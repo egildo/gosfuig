@@ -76,3 +76,7 @@ The README had some 7,400 words and did four jobs. It is now what gosfuig is, th
 As in the other packages, npm gets the README alone. Its links are full addresses on Codeberg, so they work on npm's page too.
 
 **Not chosen:** leaving it whole.
+
+## Released: 0.5.2 (25 December 2026)
+
+The entries of 25 December 2026 above that no earlier release holds are in this version.
